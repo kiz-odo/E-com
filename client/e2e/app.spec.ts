@@ -22,7 +22,7 @@ test.describe('Home Page', () => {
 test.describe('Authentication Flow', () => {
     test('should show login page', async ({ page }) => {
         await page.goto('/login');
-        await expect(page.locator('input[type="email"]')).toBeVisible();
+        await expect(page.getByLabel('Email').first()).toBeVisible();
     });
 
     test('should show register page', async ({ page }) => {
@@ -32,9 +32,8 @@ test.describe('Authentication Flow', () => {
 
     test('should show validation errors on empty login', async ({ page }) => {
         await page.goto('/login');
-        await page.click('button[type="submit"]');
-        // Should show validation error
-        await expect(page.locator('text=/required|email/i')).toBeVisible();
+        await page.locator('form').first().locator('button[type="submit"]').click();
+        await expect(page.locator('.text-destructive').first()).toBeVisible();
     });
 });
 

@@ -18,14 +18,12 @@
         "declaration": true,
         "declarationMap": true,
         "sourceMap": true,
-        "moduleResolution": "node",
         "allowSyntheticDefaultImports": true,
         "noUnusedLocals": false,
         "noUnusedParameters": false,
-        "baseUrl": ".",
         "paths": {
             "@/*": [
-                "src/*"
+                "./src/*"
             ]
         }
     },

@@ -28,6 +28,7 @@ interface UploadOptions {
     filename?: string;      // Custom filename (auto-generated if not provided)
     contentType?: string;
     metadata?: Record<string, string>;
+    public?: boolean;
 }
 
 /**
@@ -52,13 +53,20 @@ export async function uploadFile(
             },
         });
 
-        // Make file publicly readable
-        await file.makePublic();
-
-        const publicUrl = `https://storage.googleapis.com/${BUCKET_NAME}/${filePath}`;
+        let fileUrl: string;
+        if (options.public) {
+            await file.makePublic();
+            fileUrl = `https://storage.googleapis.com/${BUCKET_NAME}/${filePath}`;
+        } else {
+            const [signedUrl] = await file.getSignedUrl({
+                action: 'read',
+                expires: Date.now() + 24 * 60 * 60 * 1000,
+            });
+            fileUrl = signedUrl;
+        }
 
         logger.info('Storage: File uploaded', { path: filePath, size: buffer.length });
-        return { success: true, url: publicUrl, path: filePath };
+        return { success: true, url: fileUrl, path: filePath };
     } catch (error: unknown) {
         const message = error instanceof Error ? error.message : String(error);
         logger.error('Storage: Upload failed', { error: message, folder: options.folder });
@@ -74,6 +82,7 @@ export async function uploadProductImage(buffer: Buffer, productId: string, cont
         folder: `products/${productId}`,
         contentType,
         metadata: { productId },
+        public: true,
     });
 }
 
@@ -85,6 +94,7 @@ export async function uploadReceipt(buffer: Buffer, orderId: string, contentType
         folder: `receipts/${orderId}`,
         contentType,
         metadata: { orderId },
+        public: false,
     });
 }
 
@@ -97,6 +107,7 @@ export async function uploadAvatar(buffer: Buffer, userId: string, contentType: 
         filename: `${userId}${getExtensionFromContentType(contentType)}`,
         contentType,
         metadata: { userId },
+        public: true,
     });
 }
 

@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import * as comboController from '../controllers/combo.controller';
 import { authenticate, requireAdmin } from '../middleware/auth';
-import { validateBody } from '../middleware/validate';
+import { validateSchema } from '../middleware/validateSchema';
+import { createComboSchema } from '../validators/schemas';
 
 const router = Router();
 
@@ -80,7 +81,7 @@ router.get('/:id', comboController.getComboById);
  *       201:
  *         description: Combo created
  */
-router.post('/', authenticate, requireAdmin, validateBody(['name_en', 'name_si', 'comboPrice']), comboController.createCombo);
+router.post('/', authenticate, requireAdmin, validateSchema(createComboSchema), comboController.createCombo);
 
 /**
  * @swagger

@@ -7,6 +7,8 @@ import { generateInvoiceNumber, handlePaymentFailure, generateReconciliationRepo
 import { initializePayherePayment, PAYHERE_CONFIG } from '../config/payhere.config';
 import logger from '../config/logger';
 
+const isOnlinePaymentsEnabled = (): boolean => process.env.ENABLE_ONLINE_PAYMENTS === 'true';
+
 /**
  * Check if a payment already exists for the given order and method.
  */
@@ -188,6 +190,11 @@ export const processBankTransfer = async (req: Request, res: Response): Promise<
  */
 export const processOnlinePayment = async (req: Request, res: Response): Promise<void> => {
     try {
+        if (!isOnlinePaymentsEnabled()) {
+            sendError(res, 'Online card payments are temporarily unavailable. Please use COD or bank transfer.', 503);
+            return;
+        }
+
         const userId = req.user?.uid;
         const { orderId } = req.body;
 

@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import * as subController from '../controllers/subscription.controller';
 import { authenticate } from '../middleware/auth';
-import { validateBody } from '../middleware/validate';
+import { validateSchema } from '../middleware/validateSchema';
 import { sensitiveLimiter } from '../middleware/rateLimiter';
+import { createSubscriptionSchema, updateSubscriptionSchema } from '../validators/schemas';
 
 const router = Router();
 
@@ -46,7 +47,7 @@ const router = Router();
  *       201:
  *         description: Subscription created
  */
-router.post('/', authenticate, sensitiveLimiter, validateBody(['type', 'items']), subController.createSubscription);
+router.post('/', authenticate, sensitiveLimiter, validateSchema(createSubscriptionSchema), subController.createSubscription);
 
 /**
  * @swagger
@@ -91,7 +92,7 @@ router.get('/', authenticate, subController.getSubscriptions);
  *       200:
  *         description: Subscription updated
  */
-router.put('/:id', authenticate, subController.updateSubscription);
+router.put('/:id', authenticate, validateSchema(updateSubscriptionSchema), subController.updateSubscription);
 
 /**
  * @swagger

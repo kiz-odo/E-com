@@ -206,6 +206,7 @@ export const uploadProductImage = async (req: Request, res: Response): Promise<v
                 uploadedBy: req.user?.uid || 'unknown',
                 originalName: file.originalname,
             },
+            public: true,
         });
 
         if (!uploadResult.success || !uploadResult.url) {

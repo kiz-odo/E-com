@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import * as couponController from '../controllers/coupon.controller';
 import { authenticate, requireAdmin } from '../middleware/auth';
-import { validateBody } from '../middleware/validate';
+import { validateSchema } from '../middleware/validateSchema';
+import { createCouponSchema, validateCouponSchema } from '../validators/schemas';
 
 const router = Router();
 
@@ -45,7 +46,7 @@ router.get('/active', couponController.getActiveCoupons);
  *       200:
  *         description: Coupon validated
  */
-router.post('/validate', authenticate, validateBody(['code', 'orderAmount']), couponController.validateCoupon);
+router.post('/validate', authenticate, validateSchema(validateCouponSchema), couponController.validateCoupon);
 
 /**
  * @swagger
@@ -117,7 +118,7 @@ router.post(
     '/',
     authenticate,
     requireAdmin,
-    validateBody(['code', 'description_en', 'description_si', 'type', 'value', 'validFrom', 'validUntil']),
+    validateSchema(createCouponSchema),
     couponController.createCoupon
 );
 

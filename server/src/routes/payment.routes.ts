@@ -1,8 +1,14 @@
 import { Router } from 'express';
 import * as paymentController from '../controllers/payment.controller';
 import { authenticate, requireAdmin } from '../middleware/auth';
-import { validateBody } from '../middleware/validate';
+import { validateSchema } from '../middleware/validateSchema';
 import { sensitiveLimiter } from '../middleware/rateLimiter';
+import {
+	paymentCODSchema,
+	paymentBankTransferSchema,
+	paymentOnlineSchema,
+	verifyPaymentSchema,
+} from '../validators/schemas';
 
 const router = Router();
 
@@ -28,7 +34,7 @@ const router = Router();
  *       201:
  *         description: COD payment recorded
  */
-router.post('/cod', authenticate, sensitiveLimiter, validateBody(['orderId']), paymentController.processCOD);
+router.post('/cod', authenticate, sensitiveLimiter, validateSchema(paymentCODSchema), paymentController.processCOD);
 
 /**
  * @swagger
@@ -57,7 +63,7 @@ router.post('/cod', authenticate, sensitiveLimiter, validateBody(['orderId']), p
  *       201:
  *         description: Bank transfer recorded
  */
-router.post('/bank-transfer', authenticate, sensitiveLimiter, validateBody(['orderId']), paymentController.processBankTransfer);
+router.post('/bank-transfer', authenticate, sensitiveLimiter, validateSchema(paymentBankTransferSchema), paymentController.processBankTransfer);
 
 /**
  * @swagger
@@ -83,7 +89,7 @@ router.post('/bank-transfer', authenticate, sensitiveLimiter, validateBody(['ord
  *       201:
  *         description: Online payment processed
  */
-router.post('/online', authenticate, sensitiveLimiter, validateBody(['orderId']), paymentController.processOnlinePayment);
+router.post('/online', authenticate, sensitiveLimiter, validateSchema(paymentOnlineSchema), paymentController.processOnlinePayment);
 
 /**
  * @swagger
@@ -114,7 +120,7 @@ router.post('/online', authenticate, sensitiveLimiter, validateBody(['orderId'])
  *       200:
  *         description: Payment verified
  */
-router.put('/:id/verify', authenticate, requireAdmin, validateBody(['status']), paymentController.verifyPayment);
+router.put('/:id/verify', authenticate, requireAdmin, validateSchema(verifyPaymentSchema), paymentController.verifyPayment);
 
 /**
  * @swagger

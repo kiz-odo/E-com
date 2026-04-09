@@ -14,6 +14,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
+const ONLINE_PAYMENTS_ENABLED = process.env.NEXT_PUBLIC_ENABLE_ONLINE_PAYMENTS === 'true';
+
 const formSchema = z.object({
   addressId: z.string().optional(),
   newAddress: z.object({
@@ -159,6 +161,10 @@ export default function CheckoutPage() {
 
       if (!orderId) {
         throw new Error(orderRes.message || 'Failed to create order');
+      }
+
+      if (values.paymentMethod === 'online' && !ONLINE_PAYMENTS_ENABLED) {
+        throw new Error('Online card payments are temporarily unavailable. Please select COD or bank transfer.');
       }
 
       if (values.paymentMethod === 'cod') {
@@ -346,13 +352,19 @@ export default function CheckoutPage() {
                 </div>
               </label>
 
-              <label className={`flex items-start gap-3 p-4 border rounded cursor-pointer ${watchPayment === 'online' ? 'border-primary bg-primary/10' : ''}`}>
-                <input type="radio" value="online" {...register('paymentMethod')} className="mt-1" />
-                <div>
-                  <p className="font-bold">Pay Online (Card)</p>
-                  <p className="text-sm text-muted-foreground">Secure card payment via Payhere checkout.</p>
+              {ONLINE_PAYMENTS_ENABLED ? (
+                <label className={`flex items-start gap-3 p-4 border rounded cursor-pointer ${watchPayment === 'online' ? 'border-primary bg-primary/10' : ''}`}>
+                  <input type="radio" value="online" {...register('paymentMethod')} className="mt-1" />
+                  <div>
+                    <p className="font-bold">Pay Online (Card)</p>
+                    <p className="text-sm text-muted-foreground">Secure card payment via Payhere checkout.</p>
+                  </div>
+                </label>
+              ) : (
+                <div className="p-4 border rounded bg-muted/40 text-sm text-muted-foreground">
+                  Online card payments are temporarily unavailable.
                 </div>
-              </label>
+              )}
             </div>
 
             <div className="flex gap-4 pt-4">

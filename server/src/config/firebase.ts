@@ -5,11 +5,16 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 // Initialize Firebase Admin SDK
-// In development, we use a mock/emulator if no credentials are provided
+// In production, credentials are mandatory and fallback is disabled.
 const privateKey = process.env.FIREBASE_PRIVATE_KEY || '';
 const isPlaceholder = !privateKey || privateKey.includes('YOUR_PRIVATE_KEY') || privateKey.length < 100;
+const isProduction = process.env.NODE_ENV === 'production';
 
 if (isPlaceholder) {
+    if (isProduction) {
+        throw new Error('FIREBASE_PRIVATE_KEY must be configured in production');
+    }
+
     // Initialize without credentials for development/testing
     if (!admin.apps.length) {
         admin.initializeApp({
@@ -29,10 +34,15 @@ if (isPlaceholder) {
                 }),
             });
         }
-        logger.info('✅ Firebase initialized with production credentials');
+        logger.info('Firebase initialized with configured credentials');
     } catch (error: unknown) {
         logger.error('❌ Firebase credential error:', error instanceof Error ? error.message : String(error));
-        logger.info('⚠️  Falling back to development mode...');
+
+        if (isProduction) {
+            throw error;
+        }
+
+        logger.info('Falling back to development mode...');
         if (!admin.apps.length) {
             admin.initializeApp({
                 projectId: process.env.FIREBASE_PROJECT_ID || 'veggie-ecom-dev',

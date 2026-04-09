@@ -108,7 +108,6 @@ jobs:
 
       - name: Run component tests with coverage
         run: npm run test:coverage
-        continue-on-error: true
 
       - name: Upload coverage report
         uses: actions/upload-artifact@v4
@@ -133,7 +132,7 @@ jobs:
     name: E2E Tests (Playwright)
     needs: [server, client]
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     timeout-minutes: 30
 
     steps:
@@ -153,14 +152,32 @@ jobs:
       - name: Install Playwright browsers
         run: cd client && npx playwright install --with-deps chromium
 
+      - name: Start backend API
+        run: |
+          cd server
+          npm run build
+          npm run start &
+
+      - name: Wait for backend health
+        run: |
+          for i in {1..30}; do
+            curl -f http://127.0.0.1:5000/api/health && exit 0
+            sleep 2
+          done
+          echo "Backend did not become healthy in time"
+          exit 1
+
       - name: Run E2E tests
         run: cd client && npm run test:e2e
         env:
           NODE_ENV: test
-          NEXT_PUBLIC_API_URL: http://localhost:5000/api
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:5000/api
+          API_PROXY_TARGET: http://127.0.0.1:5000/api
+          E2E_BASE_URL: http://127.0.0.1:3000
           PAYHERE_MERCHANT_ID: test_merchant
           PAYHERE_SECRET: test_secret
           PAYHERE_SANDBOX: 'true'
+          ENABLE_ONLINE_PAYMENTS: 'false'
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@v4

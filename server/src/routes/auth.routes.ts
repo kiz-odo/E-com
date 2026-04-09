@@ -1,8 +1,15 @@
 import { Router } from 'express';
 import * as authController from '../controllers/auth.controller';
 import { authenticate } from '../middleware/auth';
-import { validateBody } from '../middleware/validate';
+import { validateSchema } from '../middleware/validateSchema';
 import { authLimiter } from '../middleware/rateLimiter';
+import {
+	registerSchema,
+	loginSchema,
+	updateProfileSchema,
+	addressSchema,
+	passwordResetSchema,
+} from '../validators/schemas';
 
 const router = Router();
 
@@ -39,7 +46,7 @@ const router = Router();
  *       400:
  *         description: Missing required fields
  */
-router.post('/register', authLimiter, authenticate, validateBody(['email', 'name', 'phone']), authController.register);
+router.post('/register', authLimiter, authenticate, validateSchema(registerSchema), authController.register);
 
 /**
  * @swagger
@@ -64,7 +71,7 @@ router.post('/register', authLimiter, authenticate, validateBody(['email', 'name
  *       404:
  *         description: User not found
  */
-router.post('/login', authLimiter, authenticate, validateBody(['email']), authController.login);
+router.post('/login', authLimiter, authenticate, validateSchema(loginSchema), authController.login);
 
 /**
  * @swagger
@@ -105,7 +112,7 @@ router.get('/profile', authenticate, authController.getProfile);
  *       200:
  *         description: Profile updated
  */
-router.put('/profile', authenticate, authController.updateProfile);
+router.put('/profile', authenticate, validateSchema(updateProfileSchema), authController.updateProfile);
 
 /**
  * @swagger
@@ -145,7 +152,7 @@ router.put('/profile', authenticate, authController.updateProfile);
  *       201:
  *         description: Address added
  */
-router.post('/address', authenticate, validateBody(['label', 'addressLine1', 'city', 'postalCode']), authController.addAddress);
+router.post('/address', authenticate, validateSchema(addressSchema), authController.addAddress);
 
 /**
  * @swagger
@@ -235,7 +242,7 @@ router.delete('/address/:addressId', authenticate, authController.deleteAddress)
  *       400:
  *         description: Invalid email format
  */
-router.post('/password-reset', authLimiter, validateBody(['email']), authController.sendPasswordReset);
+router.post('/password-reset', authLimiter, validateSchema(passwordResetSchema), authController.sendPasswordReset);
 
 /**
  * @swagger

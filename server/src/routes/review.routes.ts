@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import * as reviewController from '../controllers/review.controller';
 import { authenticate, requireAdmin } from '../middleware/auth';
-import { validateBody } from '../middleware/validate';
+import { validateSchema } from '../middleware/validateSchema';
 import { sensitiveLimiter } from '../middleware/rateLimiter';
+import { createReviewSchema, moderateReviewSchema } from '../validators/schemas';
 
 const router = Router();
 
@@ -36,7 +37,7 @@ const router = Router();
  *       201:
  *         description: Review submitted (pending moderation)
  */
-router.post('/', authenticate, sensitiveLimiter, validateBody(['productId', 'rating']), reviewController.createReview);
+router.post('/', authenticate, sensitiveLimiter, validateSchema(createReviewSchema), reviewController.createReview);
 
 /**
  * @swagger
@@ -113,6 +114,6 @@ router.get('/all', authenticate, requireAdmin, reviewController.getAllReviews);
  *       200:
  *         description: Review moderated
  */
-router.put('/:id/moderate', authenticate, requireAdmin, validateBody(['status']), reviewController.moderateReview);
+router.put('/:id/moderate', authenticate, requireAdmin, validateSchema(moderateReviewSchema), reviewController.moderateReview);
 
 export default router;

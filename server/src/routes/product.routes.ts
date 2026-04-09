@@ -2,9 +2,14 @@ import { Router } from 'express';
 import multer from 'multer';
 import * as productController from '../controllers/product.controller';
 import { authenticate, requireAdmin } from '../middleware/auth';
-import { validateBody } from '../middleware/validate';
+import { validateSchema } from '../middleware/validateSchema';
 import { cacheMiddleware } from '../middleware/cache';
 import { validateImageUpload } from '../middleware/fileUpload';
+import {
+	createProductSchema,
+	updateProductSchema,
+	updateStockSchema,
+} from '../validators/schemas';
 
 const router = Router();
 const upload = multer({
@@ -221,7 +226,7 @@ router.get('/:id', cacheMiddleware(120), productController.getProductById);
  *       201:
  *         description: Product created
  */
-router.post('/', authenticate, requireAdmin, validateBody(['name_en', 'name_si', 'categoryId', 'type', 'basePrice', 'stock']), productController.createProduct);
+router.post('/', authenticate, requireAdmin, validateSchema(createProductSchema), productController.createProduct);
 
 /**
  * @swagger
@@ -259,7 +264,7 @@ router.post('/', authenticate, requireAdmin, validateBody(['name_en', 'name_si',
  *       200:
  *         description: Product updated
  */
-router.put('/:id', authenticate, requireAdmin, productController.updateProduct);
+router.put('/:id', authenticate, requireAdmin, validateSchema(updateProductSchema), productController.updateProduct);
 
 /**
  * @swagger
@@ -311,6 +316,6 @@ router.delete('/:id', authenticate, requireAdmin, productController.deleteProduc
  *       200:
  *         description: Stock updated
  */
-router.patch('/:id/stock', authenticate, requireAdmin, productController.updateStock);
+router.patch('/:id/stock', authenticate, requireAdmin, validateSchema(updateStockSchema), productController.updateStock);
 
 export default router;

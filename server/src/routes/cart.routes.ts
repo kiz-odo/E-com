@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import * as cartController from '../controllers/cart.controller';
 import { authenticate } from '../middleware/auth';
-import { validateBody } from '../middleware/validate';
+import { validateSchema } from '../middleware/validateSchema';
+import { addToCartSchema, updateCartItemSchema } from '../validators/schemas';
 
 const router = Router();
 
@@ -47,7 +48,7 @@ router.get('/', authenticate, cartController.getCart);
  *       200:
  *         description: Item added to cart
  */
-router.post('/add', authenticate, validateBody(['productId', 'quantity', 'weight']), cartController.addToCart);
+router.post('/add', authenticate, validateSchema(addToCartSchema), cartController.addToCart);
 
 /**
  * @swagger
@@ -75,7 +76,7 @@ router.post('/add', authenticate, validateBody(['productId', 'quantity', 'weight
  *       200:
  *         description: Cart updated
  */
-router.put('/update', authenticate, validateBody(['productId', 'quantity', 'weight']), cartController.updateCartItem);
+router.put('/update', authenticate, validateSchema(updateCartItemSchema), cartController.updateCartItem);
 
 /**
  * @swagger

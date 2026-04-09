@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import * as categoryController from '../controllers/category.controller';
 import { authenticate, requireAdmin } from '../middleware/auth';
-import { validateBody } from '../middleware/validate';
+import { validateSchema } from '../middleware/validateSchema';
 import { cacheMiddleware } from '../middleware/cache';
+import { createCategorySchema } from '../validators/schemas';
 
 const router = Router();
 
@@ -75,7 +76,7 @@ router.get('/:id', cacheMiddleware(600), categoryController.getCategoryById);
  *       201:
  *         description: Category created
  */
-router.post('/', authenticate, requireAdmin, validateBody(['name_en', 'name_si']), categoryController.createCategory);
+router.post('/', authenticate, requireAdmin, validateSchema(createCategorySchema), categoryController.createCategory);
 
 /**
  * @swagger

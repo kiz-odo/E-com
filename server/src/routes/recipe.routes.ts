@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import * as recipeController from '../controllers/recipe.controller';
 import { authenticate, requireAdmin } from '../middleware/auth';
-import { validateBody } from '../middleware/validate';
+import { validateSchema } from '../middleware/validateSchema';
+import { createRecipeSchema, updateRecipeSchema } from '../validators/schemas';
 
 const router = Router();
 
@@ -100,7 +101,7 @@ router.get('/:id', recipeController.getRecipeById);
  *       201:
  *         description: Recipe created
  */
-router.post('/', authenticate, requireAdmin, validateBody(['title_en', 'title_si']), recipeController.createRecipe);
+router.post('/', authenticate, requireAdmin, validateSchema(createRecipeSchema), recipeController.createRecipe);
 
 /**
  * @swagger
@@ -120,7 +121,7 @@ router.post('/', authenticate, requireAdmin, validateBody(['title_en', 'title_si
  *       200:
  *         description: Recipe updated
  */
-router.put('/:id', authenticate, requireAdmin, recipeController.updateRecipe);
+router.put('/:id', authenticate, requireAdmin, validateSchema(updateRecipeSchema), recipeController.updateRecipe);
 
 /**
  * @swagger

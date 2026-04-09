@@ -1,7 +1,12 @@
 import { Router } from 'express';
 import * as deliveryController from '../controllers/delivery.controller';
 import { authenticate, requireAdmin } from '../middleware/auth';
-import { validateBody } from '../middleware/validate';
+import { validateSchema } from '../middleware/validateSchema';
+import {
+	validateDeliveryAreaSchema,
+	calculateDeliveryFeeSchema,
+	updateDeliverySettingsSchema,
+} from '../validators/schemas';
 
 const router = Router();
 
@@ -28,7 +33,7 @@ const router = Router();
  *       200:
  *         description: Delivery availability check result
  */
-router.post('/validate-area', deliveryController.validateDeliveryArea);
+router.post('/validate-area', validateSchema(validateDeliveryAreaSchema), deliveryController.validateDeliveryArea);
 
 /**
  * @swagger
@@ -86,7 +91,7 @@ router.get('/areas', authenticate, requireAdmin, deliveryController.getDeliveryA
  *       200:
  *         description: Delivery fee calculated (free over Rs. 3000)
  */
-router.post('/calculate-fee', validateBody(['subtotal']), deliveryController.calculateDeliveryFee);
+router.post('/calculate-fee', validateSchema(calculateDeliveryFeeSchema), deliveryController.calculateDeliveryFee);
 
 /**
  * @swagger
@@ -109,6 +114,6 @@ router.get('/settings', deliveryController.getDeliverySettings);
  *     security:
  *       - BearerAuth: []
  */
-router.put('/settings', authenticate, requireAdmin, validateBody(['deliveryFee', 'freeDeliveryThreshold']), deliveryController.updateDeliverySettings);
+router.put('/settings', authenticate, requireAdmin, validateSchema(updateDeliverySettingsSchema), deliveryController.updateDeliverySettings);
 
 export default router;

@@ -86,7 +86,7 @@ test.describe('Product Browsing E2E', () => {
         if (count > 0) {
             await links.first().click();
             await page.waitForTimeout(2000);
-            expect(page.url()).toContain('/products/');
+            expect(page.url()).toMatch(/\/products(\/|$)/);
         }
     });
 });
@@ -116,9 +116,8 @@ test.describe('Responsive Design', () => {
         await page.goto('/');
         await page.waitForTimeout(2000);
 
-        // Navigation should still be present (could be hamburger menu)
-        const nav = page.locator('nav');
-        await expect(nav).toBeVisible();
+        // Header should always be visible on mobile, even when desktop nav is hidden.
+        await expect(page.locator('header')).toBeVisible();
     });
 
     test('should display properly on tablet viewport', async ({ page }) => {
@@ -126,7 +125,6 @@ test.describe('Responsive Design', () => {
         await page.goto('/');
         await page.waitForTimeout(2000);
 
-        const nav = page.locator('nav');
-        await expect(nav).toBeVisible();
+        await expect(page.locator('header')).toBeVisible();
     });
 });

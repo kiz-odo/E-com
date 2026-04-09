@@ -120,6 +120,25 @@ describe('Payment Controller', () => {
     });
 
     describe('processOnlinePayment', () => {
+        const originalOnlinePaymentsFlag = process.env.ENABLE_ONLINE_PAYMENTS;
+
+        beforeEach(() => {
+            process.env.ENABLE_ONLINE_PAYMENTS = 'true';
+        });
+
+        afterAll(() => {
+            process.env.ENABLE_ONLINE_PAYMENTS = originalOnlinePaymentsFlag;
+        });
+
+        it('should return 503 when online payments are disabled', async () => {
+            process.env.ENABLE_ONLINE_PAYMENTS = 'false';
+
+            const req = mockRequest({ body: { orderId: 'ord-1' } });
+            const res = mockResponse();
+            await processOnlinePayment(req, res);
+            expect(res.status).toHaveBeenCalledWith(503);
+        });
+
         it('should return 400 if orderId is missing', async () => {
             const req = mockRequest({ body: {} });
             const res = mockResponse();

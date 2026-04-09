@@ -24,11 +24,13 @@ spec:
               value: "production"
             - name: PORT
               value: "5000"
+            - name: ENABLE_ONLINE_PAYMENTS
+              value: "false"
             - name: REDIS_URL
               valueFrom:
                 secretKeyRef:
                   name: veggie-secrets
-                  key: redis-url
+                  key: REDIS_URL
           envFrom:
             - secretRef:
                 name: veggie-secrets
@@ -121,7 +123,7 @@ spec:
             - name: NODE_ENV
               value: "production"
             - name: NEXT_PUBLIC_API_URL
-              value: "http://veggie-api-service/api"
+              value: "/api"
           resources:
             requests:
               memory: "256Mi"

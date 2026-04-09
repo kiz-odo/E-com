@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import * as orderController from '../controllers/order.controller';
 import { authenticate, requireAdmin } from '../middleware/auth';
-import { validateBody } from '../middleware/validate';
+import { validateSchema } from '../middleware/validateSchema';
 import { sensitiveLimiter } from '../middleware/rateLimiter';
+import { createOrderSchema, updateOrderStatusSchema } from '../validators/schemas';
 
 const router = Router();
 
@@ -70,7 +71,7 @@ const router = Router();
  *       400:
  *         description: Minimum order not met or validation error
  */
-router.post('/', authenticate, sensitiveLimiter, validateBody(['items', 'deliverySlot', 'deliveryAddress', 'paymentMethod']), orderController.createOrder);
+router.post('/', authenticate, sensitiveLimiter, validateSchema(createOrderSchema), orderController.createOrder);
 
 /**
  * @swagger
@@ -176,7 +177,7 @@ router.get('/:id', authenticate, orderController.getOrderById);
  *       200:
  *         description: Order status updated
  */
-router.put('/:id/status', authenticate, requireAdmin, validateBody(['status']), orderController.updateOrderStatus);
+router.put('/:id/status', authenticate, requireAdmin, validateSchema(updateOrderStatusSchema), orderController.updateOrderStatus);
 
 /**
  * @swagger

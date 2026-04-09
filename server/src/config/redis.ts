@@ -103,7 +103,15 @@ let redisClient: RedisLike;
 async function createRedisClient(): Promise<RedisLike> {
     const redisUrl = process.env.REDIS_URL;
 
-    if (!redisUrl || process.env.NODE_ENV === 'test') {
+    if (process.env.NODE_ENV === 'test') {
+        logger.info('Redis: Using in-memory fallback (set REDIS_URL for production)');
+        return new InMemoryRedis();
+    }
+
+    if (!redisUrl) {
+        if (process.env.NODE_ENV === 'production') {
+            throw new Error('REDIS_URL must be configured in production');
+        }
         logger.info('Redis: Using in-memory fallback (set REDIS_URL for production)');
         return new InMemoryRedis();
     }
@@ -129,6 +137,9 @@ async function createRedisClient(): Promise<RedisLike> {
         await client.connect();
         return client as unknown as RedisLike;
     } catch (error: unknown) {
+        if (process.env.NODE_ENV === 'production') {
+            throw error;
+        }
         logger.warn('Redis: Failed to connect, using in-memory fallback', {
             error: error instanceof Error ? error.message : String(error),
         });

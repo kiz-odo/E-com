@@ -1,0 +1,98 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: veggie-ecom
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: veggie-config
+  namespace: veggie-ecom
+data:
+  NODE_ENV: "production"
+  PORT: "5000"
+  CORS_ORIGINS: "https://veggie-ecom.lk"
+  MIN_ORDER_AMOUNT: "1000"
+  DELIVERY_FEE: "250"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: veggie-secrets
+  namespace: veggie-ecom
+type: Opaque
+stringData:
+  REDIS_URL: "redis://veggie-redis:6379"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: veggie-redis
+  namespace: veggie-ecom
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: veggie-redis
+  template:
+    metadata:
+      labels:
+        app: veggie-redis
+    spec:
+      containers:
+      - name: redis
+        image: redis:7-alpine
+        ports:
+        - containerPort: 6379
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: veggie-redis
+  namespace: veggie-ecom
+spec:
+  selector:
+    app: veggie-redis
+  ports:
+    - protocol: TCP
+      port: 6379
+      targetPort: 6379
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: veggie-server
+  namespace: veggie-ecom
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: veggie-server
+  template:
+    metadata:
+      labels:
+        app: veggie-server
+    spec:
+      containers:
+      - name: server
+        image: veggie/server:latest
+        ports:
+        - containerPort: 5000
+        envFrom:
+        - configMapRef:
+            name: veggie-config
+        - secretRef:
+            name: veggie-secrets
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: veggie-server-svc
+  namespace: veggie-ecom
+spec:
+  selector:
+    app: veggie-server
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 5000

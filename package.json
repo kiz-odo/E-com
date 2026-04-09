@@ -1,0 +1,13 @@
+{
+  "name": "veggie-ecom-root",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node --no-deprecation ./node_modules/concurrently/dist/bin/concurrently.js \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "install:all": "npm install && npm run install --prefix server && npm run install --prefix client",
+    "build:all": "npm run build --prefix server && npm run build --prefix client"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

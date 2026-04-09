@@ -1,0 +1,16 @@
+node_modules
+dist
+npm-debug.log*
+.env
+.env.*
+*.md
+.git
+.gitignore
+.dockerignore
+Dockerfile
+.eslintrc.json
+.prettierrc
+tsconfig.json
+src/seed/
+coverage/
+.vscode/

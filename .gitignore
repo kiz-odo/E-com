@@ -1,0 +1,59 @@
+# ─── Dependencies ──────────────────────────────────────────────
+node_modules/
+
+# ─── Environment Variables (NEVER commit secrets) ─────────────
+.env
+.env.local
+.env.development
+.env.production
+.env.staging
+.env*.local
+
+# ─── Build Output ──────────────────────────────────────────────
+dist/
+build/
+.next/
+out/
+
+# ─── Test & Coverage ──────────────────────────────────────────
+coverage/
+*.lcov
+test-results/
+playwright-report/
+blob-report/
+
+# ─── IDE & Editor ──────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ─── Logs ──────────────────────────────────────────────────────
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+logs/
+
+# ─── OS Files ──────────────────────────────────────────────────
+.DS_Store
+Desktop.ini
+ehthumbs.db
+
+# ─── TypeScript ────────────────────────────────────────────────
+*.tsbuildinfo
+
+# ─── Temp files ────────────────────────────────────────────────
+tmpclaude-*
+*.tmp
+
+# ─── Lint & Debug Output ──────────────────────────────────────
+lint.json
+lint.txt
+lint_output.txt
+lint-out.txt
+lint-result.txt
+tsc_error.txt

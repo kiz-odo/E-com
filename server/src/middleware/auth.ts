@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { auth, db } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import logger from '../config/logger';
+import { blacklistTokenInRedis, isTokenBlacklistedInRedis } from '../config/redis';
 
 // Extend Express Request to include user info
 declare global {
@@ -29,8 +30,6 @@ const getDevFallbackUser = () => ({
     emailVerified: true,
 });
 
-import { blacklistTokenInRedis, isTokenBlacklistedInRedis } from '../config/redis';
-
 /**
  * Add a token to the blacklist (for logout/session invalidation).
  */
@@ -50,7 +49,7 @@ const isTokenBlacklisted = async (token: string): Promise<boolean> => {
  * In development mode without a token, creates a mock customer user.
  * 
  * SECURITY NOTES:
- * - Mock user paths are guarded by `isDev` — they CANNOT activate in production.
+ * - Mock user paths are guarded by ENABLE_DEV_AUTH_FALLBACK — they CANNOT activate in production unless explicitly enabled.
  * - Token blacklist prevents use of invalidated tokens.
  * - All auth failures are logged for security monitoring.
  * - Email verification status is included in req.user for downstream checks.
@@ -63,6 +62,22 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
 
         if (authHeader && authHeader.startsWith('Bearer ')) {
             token = authHeader.split('Bearer ')[1];
+        }
+
+        // Never put JWTs in URLs for general routes (Referrer logs, analytics). Only the
+        // SSE stream accepts `?token=` because EventSource cannot set headers; clients
+        // should prefer Authorization on /api/events/stream via fetch-based SSE.
+        // Match on the URL PATH only — strip the query string so a token can't be smuggled
+        // onto an arbitrary endpoint by putting "/events/stream" in a query parameter value.
+        // Guard against a missing originalUrl (defensive; also keeps this safe under tests).
+        const requestPathname = (req.originalUrl ?? '').split('?')[0];
+        const allowQueryToken =
+            req.method === 'GET' &&
+            typeof req.query?.token === 'string' &&
+            (req.path === '/stream' || requestPathname.endsWith('/events/stream'));
+
+        if ((!token || token.trim() === '') && allowQueryToken) {
+            token = req.query.token as string;
         }
 
         if (!token || token.trim() === '') {
@@ -80,7 +95,7 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
 
             res.status(401).json({
                 success: false,
-                message: 'Authentication required. Provide a Bearer token or token query parameter.',
+                message: 'Authentication required. Send `Authorization: Bearer <Firebase ID token>`.',
             });
             return;
         }
@@ -189,38 +204,114 @@ export const requireEmailVerified = (req: Request, res: Response, next: NextFunc
 };
 
 /**
- * Middleware to check if user has admin role.
- * Does NOT auto-grant admin in any mode — proper role check always enforced.
+ * Fetch the current role and isActive status from Firestore, cached in Redis (60s TTL).
+ * Prevents demoted/deactivated users from retaining elevated access until their JWT expires.
  */
-export const requireAdmin = (req: Request, res: Response, next: NextFunction): void => {
-    if (!req.user || req.user.role !== 'admin') {
-        logger.warn('Auth: Unauthorized admin access attempt', {
-            uid: req.user?.uid,
-            ip: req.ip,
-            path: req.path,
-        });
-        res.status(403).json({
-            success: false,
-            message: 'Access denied. Admin privileges required.',
-        });
+const getVerifiedUserMeta = async (uid: string): Promise<{ role: string; isActive: boolean }> => {
+    const { getFromCache, setInCache } = await import('../config/redis');
+    const cacheKey = `user_meta:${uid}`;
+    const cached = await getFromCache(cacheKey);
+    if (cached) {
+        try { return JSON.parse(cached); } catch { /* fall through */ }
+    }
+    const userDoc = await db.collection(COLLECTIONS.USERS).doc(uid).get();
+    const meta = {
+        role: userDoc.exists ? (userDoc.data()?.role || 'customer') : 'customer',
+        isActive: userDoc.exists ? (userDoc.data()?.isActive !== false) : true,
+    };
+    await setInCache(cacheKey, JSON.stringify(meta), 60);
+    return meta;
+};
+
+/**
+ * Middleware to check if user has admin role.
+ * Re-validates role against Firestore (cached 60s) to catch recent demotions.
+ */
+export const requireAdmin = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    if (!req.user) {
+        res.status(403).json({ success: false, message: 'Access denied.' });
         return;
     }
-    next();
+
+    try {
+        const meta = await getVerifiedUserMeta(req.user.uid);
+
+        if (!meta.isActive) {
+            res.status(403).json({ success: false, message: 'Account is deactivated.' });
+            return;
+        }
+
+        if (meta.role !== 'admin') {
+            logger.warn('Auth: Unauthorized admin access attempt', {
+                uid: req.user.uid,
+                ip: req.ip,
+                path: req.path,
+                tokenRole: req.user.role,
+                firestoreRole: meta.role,
+            });
+            res.status(403).json({
+                success: false,
+                message: 'Access denied. Admin privileges required.',
+            });
+            return;
+        }
+
+        req.user.role = meta.role;
+        next();
+    } catch (error: unknown) {
+        // Fail CLOSED: never fall back to the (possibly stale) token claim — a demoted or
+        // deactivated user must not regain admin access during a Firestore/Redis outage.
+        logger.error('Auth: requireAdmin re-validation failed; denying access', {
+            uid: req.user.uid,
+            error: error instanceof Error ? error.message : String(error),
+        });
+        res.status(503).json({
+            success: false,
+            message: 'Unable to verify privileges right now. Please try again shortly.',
+        });
+    }
 };
 
 /**
  * Middleware to check if user has driver role.
  * Admins can also access driver routes.
+ * Re-validates role against Firestore (cached 60s).
  */
-export const requireDriver = (req: Request, res: Response, next: NextFunction): void => {
-    if (!req.user || (req.user.role !== 'driver' && req.user.role !== 'admin')) {
-        res.status(403).json({
-            success: false,
-            message: 'Access denied. Driver privileges required.',
-        });
+export const requireDriver = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    if (!req.user) {
+        res.status(403).json({ success: false, message: 'Access denied.' });
         return;
     }
-    next();
+
+    try {
+        const meta = await getVerifiedUserMeta(req.user.uid);
+
+        if (!meta.isActive) {
+            res.status(403).json({ success: false, message: 'Account is deactivated.' });
+            return;
+        }
+
+        if (meta.role !== 'driver' && meta.role !== 'admin') {
+            res.status(403).json({
+                success: false,
+                message: 'Access denied. Driver privileges required.',
+            });
+            return;
+        }
+
+        req.user.role = meta.role;
+        next();
+    } catch (error: unknown) {
+        // Fail CLOSED: do not fall back to the (possibly stale) token claim.
+        logger.error('Auth: requireDriver re-validation failed; denying access', {
+            uid: req.user.uid,
+            error: error instanceof Error ? error.message : String(error),
+        });
+        res.status(503).json({
+            success: false,
+            message: 'Unable to verify privileges right now. Please try again shortly.',
+        });
+    }
 };
 
 /**
@@ -240,6 +331,15 @@ export const requireRecentAuth = async (req: Request, res: Response, next: NextF
     const token = authHeader.split('Bearer ')[1];
     if (!token) {
         res.status(401).json({ success: false, message: 'Invalid token.' });
+        return;
+    }
+
+    if (await isTokenBlacklisted(token)) {
+        logger.warn('Auth: Blacklisted token used (requireRecentAuth)', { ip: req.ip });
+        res.status(401).json({
+            success: false,
+            message: 'Token has been invalidated. Please log in again.',
+        });
         return;
     }
 

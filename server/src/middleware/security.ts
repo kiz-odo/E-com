@@ -5,10 +5,9 @@ import logger from '../config/logger';
 
 /**
  * Content Security Policy middleware.
- * Applies strict CSP in production, relaxed for development/Swagger.
- * In production: strict directives blocking inline scripts, restricting sources.
+ * For Swagger routes: CSP disabled (needs inline scripts/styles for the UI).
+ * For API routes in production: strict minimal CSP since we only serve JSON.
  * In development: CSP disabled for easier debugging.
- * For Swagger routes: CSP disabled (needs inline scripts/styles).
  */
 export const cspMiddleware = (isSwaggerRoute: boolean = false) => {
     if (isSwaggerRoute) {
@@ -19,25 +18,12 @@ export const cspMiddleware = (isSwaggerRoute: boolean = false) => {
     }
 
     return helmet({
+        // In production, this server only serves JSON APIs — no HTML, scripts, or styles.
+        // Use a strict CSP that blocks everything. Frontend CSP is handled by Next.js.
         contentSecurityPolicy: process.env.NODE_ENV === 'production' ? {
             directives: {
-                defaultSrc: ["'self'"],
-                scriptSrc: ["'self'", "'strict-dynamic'"],
-                styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-                imgSrc: ["'self'", "data:", "https://firebasestorage.googleapis.com", "https://*.googleusercontent.com"],
-                fontSrc: ["'self'", "https://fonts.gstatic.com"],
-                connectSrc: [
-                    "'self'",
-                    "https://*.firebaseio.com",
-                    "https://*.googleapis.com",
-                    "https://identitytoolkit.googleapis.com",
-                    "https://securetoken.googleapis.com",
-                ],
-                frameSrc: ["'none'"],
-                objectSrc: ["'none'"],
-                baseUri: ["'self'"],
-                formAction: ["'self'", "https://sandbox.payhere.lk", "https://www.payhere.lk"],
-                upgradeInsecureRequests: [],
+                defaultSrc: ["'none'"],
+                frameAncestors: ["'none'"],
             },
             reportOnly: false,
         } : false,

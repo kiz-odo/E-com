@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth';
+import { clientErrorTelemetryLimiter } from '../middleware/rateLimiter';
 import { sseHandler, getConnectionStats } from '../services/sse.service';
 import { sendSuccess } from '../utils/response';
 import logger from '../config/logger';
@@ -65,7 +66,7 @@ router.get('/stream', authenticate, sseHandler);
  *       200:
  *         description: Connection stats
  */
-router.get('/stats', authenticate, (req, res) => {
+router.get('/stats', authenticate, (_req, res) => {
     sendSuccess(res, getConnectionStats(), 'SSE stats retrieved');
 });
 
@@ -82,7 +83,7 @@ router.get('/stats', authenticate, (req, res) => {
  *       400:
  *         description: Invalid telemetry payload
  */
-router.post('/client-error', (req, res) => {
+router.post('/client-error', clientErrorTelemetryLimiter, (req, res) => {
     const body = (req.body && typeof req.body === 'object')
         ? req.body as Record<string, unknown>
         : {};

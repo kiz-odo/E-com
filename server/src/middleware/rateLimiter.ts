@@ -34,8 +34,9 @@ export const apiLimiter = rateLimit({
     keyGenerator: userOrIpKey,
     handler: rateLimitHandler,
     skip: (req) => {
-        // Skip health check endpoint from rate limiting
-        return req.path === '/api/health' || req.path === '/health';
+        // Mounted at `/api` — path here is the suffix only (e.g. `/health`).
+        const p = req.path;
+        return p === '/health' || p === '/ready' || p === '/live';
     },
 });
 
@@ -98,6 +99,22 @@ export const passwordResetLimiter = rateLimit({
     message: {
         success: false,
         message: 'Too many password reset attempts. Please try again in an hour.',
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => req.ip || 'unknown',
+    handler: rateLimitHandler,
+});
+
+/**
+ * Client error telemetry — unauthenticated POST; IP-only limit to reduce log spam / abuse.
+ */
+export const clientErrorTelemetryLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 60,
+    message: {
+        success: false,
+        message: 'Too many telemetry submissions from this address. Please try again later.',
     },
     standardHeaders: true,
     legacyHeaders: false,

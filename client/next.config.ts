@@ -1,20 +1,5 @@
 import type { NextConfig } from "next";
 
-const trimTrailingSlash = (value: string) => value.replace(/\/+$/, '');
-
-const resolveApiProxyTarget = () => {
-  const configuredPublicApiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
-  const explicitProxyTarget = process.env.API_PROXY_TARGET?.trim();
-  const fallbackProxyTarget = 'http://localhost:5000/api';
-
-  const candidate = explicitProxyTarget || configuredPublicApiUrl || fallbackProxyTarget;
-  if (!/^https?:\/\//i.test(candidate)) {
-    return fallbackProxyTarget;
-  }
-
-  return trimTrailingSlash(candidate);
-};
-
 const nextConfig: NextConfig = {
   // Enable React strict mode for better development practices
   reactStrictMode: true,
@@ -27,11 +12,11 @@ const nextConfig: NextConfig = {
 
   // Rewrite API calls to the backend server
   async rewrites() {
-    const apiProxyTarget = resolveApiProxyTarget();
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
     return [
       {
         source: '/api/:path*',
-        destination: `${apiProxyTarget}/:path*`,
+        destination: `${apiUrl}/:path*`,
       },
     ];
   },
@@ -62,6 +47,9 @@ const nextConfig: NextConfig = {
   },
 
   images: {
+    // Dev mode currently consumes many invalid local image URLs from seed data.
+    // Bypass optimizer to prevent noisy errors and native crashes while developing.
+    unoptimized: process.env.NODE_ENV === 'development',
     remotePatterns: [
       {
         protocol: 'https',
@@ -84,10 +72,7 @@ const nextConfig: NextConfig = {
   },
 
   // Turbopack config (silences webpack-only config warning in Next.js 16+)
-  turbopack: {
-    // Force workspace root to the client app to avoid multi-lockfile inference warnings.
-    root: process.cwd(),
-  },
+  turbopack: {},
 
   // Webpack analysis (run ANALYZE=true npm run build)
   webpack: (config, { isServer }) => {

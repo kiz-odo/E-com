@@ -354,6 +354,7 @@ export default function EditProductPage() {
             {form.imageUrl && (
               <div className="space-y-2">
                 <p className="text-sm font-medium">Preview</p>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={form.imageUrl}
                   alt="Product preview"

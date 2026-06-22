@@ -1,18 +1,19 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useCart } from '@/app/context/CartContext';
 import { useAuth } from '@/app/context/AuthContext';
-import { useLanguage } from '@/app/context/LanguageContext';
+import { Address } from '@/app/types';
 import api from '@/app/lib/api';
 import { formatPrice } from '@/app/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { toast } from 'sonner';
 
 const ONLINE_PAYMENTS_ENABLED = process.env.NEXT_PUBLIC_ENABLE_ONLINE_PAYMENTS === 'true';
 
@@ -37,7 +38,6 @@ const formSchema = z.object({
 export default function CheckoutPage() {
   const { user } = useAuth();
   const { items, subtotal, clearCart } = useCart();
-  const { t } = useLanguage();
   const router = useRouter();
   
   const [step, setStep] = useState(1);
@@ -59,13 +59,7 @@ export default function CheckoutPage() {
   const watchSlotDate = watch('deliverySlotDate');
   const slotsForSelectedDate = slots.find(s => s.date === watchSlotDate)?.slots || ['morning', 'afternoon', 'evening'];
 
-  useEffect(() => {
-    if (!user) router.push('/login');
-    if (items.length === 0) router.push('/cart');
-    fetchSlots();
-  }, [user, items]);
-
-  const fetchSlots = async () => {
+  const fetchSlots = useCallback(async () => {
     try {
       const today = new Date();
       const date = today.toISOString().split('T')[0];
@@ -110,10 +104,16 @@ export default function CheckoutPage() {
         setValue('deliverySlotDate', fallback[0].date);
         setValue('deliverySlotTime', 'morning');
       }
-    } catch (e) {
-      console.error(e);
+    } catch {
+      // Slot loading failed — fallback dates are already set
     }
-  };
+  }, [setValue]);
+
+  useEffect(() => {
+    if (!user) router.push('/login');
+    if (items.length === 0) router.push('/cart');
+    fetchSlots();
+  }, [user, items, router, fetchSlots]);
 
   const pointsDiscount = watchPoints && user ? Math.min(user.loyaltyPoints || 0, subtotal) : 0;
   const total = subtotal - pointsDiscount + deliveryFee;
@@ -127,7 +127,7 @@ export default function CheckoutPage() {
     try {
       setLoading(true);
       const selectedAddress = values.addressId 
-        ? user?.addresses?.find((a:any) => a.id === values.addressId)
+        ? user?.addresses?.find((a: Address) => a.id === values.addressId)
         : values.newAddress;
 
       const selectedContactPhone = selectedAddress && 'contactPhone' in selectedAddress
@@ -202,8 +202,9 @@ export default function CheckoutPage() {
         await clearCart();
         router.push(`/checkout/success?orderId=${orderId}`);
       }
-    } catch (err: any /* eslint-disable-line @typescript-eslint/no-explicit-any */) {
-      alert(err.message || 'Checkout failed');
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Checkout failed';
+      toast.error(message || 'Checkout failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -252,23 +253,28 @@ export default function CheckoutPage() {
               {(!user?.addresses?.length || watchAddressId === '') && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4 p-4 border rounded bg-muted/20">
                   <div className="space-y-2">
-                    <Label>Address Line 1</Label>
+                    <Label>Address Line 1 *</Label>
                     <Input {...register('newAddress.addressLine1')} />
+                    {errors.newAddress?.addressLine1 && <p className="text-sm text-destructive">{errors.newAddress.addressLine1.message || 'Address is required (min 5 chars)'}</p>}
                   </div>
                   <div className="space-y-2">
-                    <Label>City</Label>
+                    <Label>City *</Label>
                     <Input {...register('newAddress.city')} />
+                    {errors.newAddress?.city && <p className="text-sm text-destructive">{errors.newAddress.city.message || 'City is required'}</p>}
                   </div>
                   <div className="space-y-2">
-                    <Label>Postal Code</Label>
+                    <Label>Postal Code *</Label>
                     <Input {...register('newAddress.postalCode')} />
+                    {errors.newAddress?.postalCode && <p className="text-sm text-destructive">{errors.newAddress.postalCode.message || 'Postal code is required'}</p>}
                   </div>
                   <div className="space-y-2">
-                    <Label>Contact Phone</Label>
+                    <Label>Contact Phone *</Label>
                     <Input {...register('newAddress.contactPhone')} />
+                    {errors.newAddress?.contactPhone && <p className="text-sm text-destructive">{errors.newAddress.contactPhone.message || 'Phone number is required'}</p>}
                   </div>
                 </div>
               )}
+              {errors.addressId && <p className="text-sm text-destructive mt-2">{errors.addressId.message}</p>}
             </div>
 
             <div className="space-y-4">

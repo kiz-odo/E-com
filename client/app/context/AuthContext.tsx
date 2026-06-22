@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut } from 'firebase/auth';
+import { onAuthStateChanged, onIdTokenChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, signOut } from 'firebase/auth';
 import { auth } from '@/app/lib/firebase';
 import api from '@/app/lib/api';
 import { User } from '@/app/types';
@@ -27,16 +27,20 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       if (firebaseUser) {
         try {
           const profile = await api.auth.getProfile();
+          const profileData = (profile.data && typeof profile.data === 'object')
+            ? (profile.data as Partial<User>)
+            : {};
+
           setUser({
             uid: firebaseUser.uid,
             email: firebaseUser.email || '',
-            name: profile.data?.name || firebaseUser.displayName || '',
-            phone: profile.data?.phone || '',
-            role: profile.data?.role || 'customer',
-            emailVerified: firebaseUser.emailVerified,
-            avatar: profile.data?.avatar || firebaseUser.photoURL || '',
-            loyaltyPoints: profile.data?.loyaltyPoints || 0,
-            ...profile.data,
+            name: profileData.name || firebaseUser.displayName || '',
+            phone: profileData.phone || '',
+            role: profileData.role || 'customer',
+            isEmailVerified: firebaseUser.emailVerified,
+            avatar: profileData.avatar || firebaseUser.photoURL || '',
+            loyaltyPoints: profileData.loyaltyPoints || 0,
+            ...profileData,
           });
         } catch (error) {
           console.error("Failed to fetch user profile", error);
@@ -52,6 +56,25 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         setUser(null);
       }
       setLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = onIdTokenChanged(auth, async (firebaseUser) => {
+      if (!firebaseUser) {
+        api.setToken(null);
+        return;
+      }
+
+      try {
+        const token = await firebaseUser.getIdToken();
+        api.setToken(token);
+      } catch {
+        // Keep API client usable without forcing noisy token refresh failures.
+        api.setToken(null);
+      }
     });
 
     return () => unsubscribe();
@@ -86,6 +109,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     try {
       await api.auth.logout().catch(console.error);
       await signOut(auth);
+      api.setToken(null);
       setUser(null);
     } finally {
       setLoading(false);
@@ -107,7 +131,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     try {
       await api.auth.updateProfile(data);
       const profile = await api.auth.getProfile();
-      setUser((prev) => ({ ...prev, ...profile.data }));
+      const profileData = (profile.data && typeof profile.data === 'object')
+        ? (profile.data as Partial<User>)
+        : {};
+      setUser((prev) => ({ ...prev, ...profileData }));
     } finally {
       setLoading(false);
     }

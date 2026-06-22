@@ -2,14 +2,12 @@
 
 import React from 'react';
 import { useNotifications } from '@/app/context/NotificationContext';
-import { useLanguage } from '@/app/context/LanguageContext';
 import { Bell, Package, Tag, Truck, Info, Trash2, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import api from '@/app/lib/api';
 
 export default function NotificationsPage() {
   const { notifications, markAsRead, markAllRead } = useNotifications();
-  const { t } = useLanguage();
 
   const getIcon = (type: string) => {
     switch (type) {

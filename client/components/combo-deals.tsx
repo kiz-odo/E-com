@@ -1,19 +1,23 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useState, type MouseEvent } from "react"
 import { Percent, ShoppingCart, Check } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { useLanguage } from "@/app/context/LanguageContext"
 import { useCart } from "@/app/context/CartContext"
+import { useAuth } from "@/app/context/AuthContext"
 import { api } from "@/app/lib/api"
 import { formatPrice, getProductEmoji } from "@/app/lib/utils"
+import { animateAddToCart } from "@/lib/cart-fly-animation"
+import { toast } from "sonner"
 import type { Combo, Product } from "@/app/types"
 
 export default function ComboDeals() {
   const { t } = useLanguage()
   const { addItem } = useCart()
+  const { user, loading: authLoading } = useAuth()
   const [combos, setCombos] = useState<Combo[]>([])
   const [loading, setLoading] = useState(true)
   const [addedId, setAddedId] = useState<string | null>(null)
@@ -21,7 +25,7 @@ export default function ComboDeals() {
   useEffect(() => {
     async function fetchCombos() {
       try {
-        const res = await api.fetchWithAuth('/combos')
+        const res = await api.combos.getAll()
         if (res.success && res.data) {
           setCombos((res.data as Combo[]).filter((c: Combo) => c.isActive))
         }
@@ -34,40 +38,78 @@ export default function ComboDeals() {
     fetchCombos()
   }, [])
 
-  const handleAddCombo = (combo: Combo) => {
+  const handleAddCombo = async (combo: Combo, e?: MouseEvent<HTMLButtonElement>) => {
     if (addedId === combo.id) return
 
-    // If combo has items with product details, add each individually
-    if (combo.itemsWithDetails && combo.itemsWithDetails.length > 0) {
-      combo.itemsWithDetails.forEach((item) => {
-        if (item.product) {
-          addItem(item.product, item.quantity ?? 1, { weight: item.weight })
-        }
-      })
-    } else {
-      // Fallback: create a synthetic product for the combo
-      const comboAsProduct: Product = {
-        id: combo.id,
-        name_en: combo.name_en,
-        name_si: combo.name_si,
-        description_en: combo.description_en,
-        description_si: combo.description_si,
-        categoryId: 'combo',
-        type: 'normal',
-        basePrice: combo.comboPrice,
-        weightOptions: [{ weight: '1 pack', price: combo.comboPrice, unit: 'kg' }],
-        stock: 99,
-        badges: [],
-        images: [combo.image || ''],
-        isActive: true,
-        createdAt: '',
-        updatedAt: '',
-      }
-      addItem(comboAsProduct, 1, { weight: '1 pack' })
+    if (authLoading) {
+      toast.info('Checking your session. Please try again in a moment.')
+      return
     }
 
-    setAddedId(combo.id)
-    setTimeout(() => setAddedId(null), 1200)
+    if (!user) {
+      toast.error('Please log in to add combo deals to your cart.')
+      return
+    }
+
+    const firstComboProduct = combo.itemsWithDetails?.find((item) => item.product)?.product
+    if (e?.currentTarget) {
+      animateAddToCart({
+        sourceElement: e.currentTarget,
+        itemGlyph: firstComboProduct ? getProductEmoji(firstComboProduct.id) : "\u{1F4E6}",
+      })
+    }
+
+    const comboItems: Array<{ product?: Product | null; productId?: string; quantity?: number; weight: string }> =
+      combo.itemsWithDetails && combo.itemsWithDetails.length > 0
+        ? combo.itemsWithDetails.map((item) => ({
+            product: item.product,
+            productId: item.productId,
+            quantity: item.quantity,
+            weight: item.weight,
+          }))
+        : (combo.items || []).map((item) => ({
+            productId: item.productId,
+            quantity: item.quantity,
+            weight: item.weight,
+          }))
+
+    if (comboItems.length === 0) {
+      toast.error('This combo has no purchasable items right now.')
+      return
+    }
+
+    try {
+      let addedCount = 0
+
+      for (const item of comboItems) {
+        let product = item.product ?? null
+        const productId = product?.id || item.productId
+
+        if (!product && productId) {
+          const productRes = await api.products.getById(productId)
+          if (productRes.success && productRes.data) {
+            product = productRes.data
+          }
+        }
+
+        if (!product) {
+          continue
+        }
+
+        await addItem(product, item.quantity ?? 1, { weight: item.weight })
+        addedCount += 1
+      }
+
+      if (addedCount === 0) {
+        toast.error('Combo products are currently unavailable.')
+        return
+      }
+
+      setAddedId(combo.id)
+      setTimeout(() => setAddedId(null), 1200)
+    } catch {
+      toast.error('Failed to add combo items. Please try again.')
+    }
   }
 
   if (loading) {
@@ -108,37 +150,44 @@ export default function ComboDeals() {
 
         <div className="grid gap-4 sm:gap-5 md:grid-cols-2">
           {combos.map((combo) => {
-            const discount = Math.round(
-              ((combo.originalPrice - combo.comboPrice) / combo.originalPrice) * 100
-            )
+            const listPrice = Number(combo.originalPrice)
+            const dealPrice = Number(combo.comboPrice)
+            const discountPercent =
+              Number.isFinite(listPrice) &&
+              listPrice > 0 &&
+              Number.isFinite(dealPrice)
+                ? Math.max(0, Math.round(((listPrice - dealPrice) / listPrice) * 100))
+                : null
             const isAdded = addedId === combo.id
 
             return (
               <Card
                 key={combo.id}
-                className="group relative overflow-hidden rounded-2xl border-border/40 shadow-sm hover:shadow-lg hover:shadow-foreground/[0.03] transition-all duration-500 py-0"
+                className="group relative overflow-hidden rounded-2xl border-border/40 shadow-sm hover:shadow-lg hover:shadow-foreground/3 transition-all duration-500 py-0"
               >
                 <div className="flex flex-col sm:flex-row">
                   {/* Image / Emoji area */}
-                  <div className="relative w-full sm:w-48 h-48 sm:h-auto flex-shrink-0 overflow-hidden bg-secondary/50 flex items-center justify-center">
+                  <div className="relative w-full sm:w-48 h-48 sm:h-auto shrink-0 overflow-hidden bg-secondary/50 flex items-center justify-center">
                     <div className="transition-transform duration-700 ease-out group-hover:scale-110">
                       <span className="text-7xl select-none drop-shadow-sm">
                         {combo.itemsWithDetails && combo.itemsWithDetails.length > 0
                           ? combo.itemsWithDetails
                               .slice(0, 3)
                               .map((item) =>
-                                item.product ? getProductEmoji(item.product.id) : '&#x1F4E6;'
+                                item.product ? getProductEmoji(item.product.id) : "\u{1F4E6}"
                               )
                               .join('')
-                          : '&#x1F4E6;'}
+                          : "\u{1F4E6}"}
                       </span>
                     </div>
 
-                    {/* Discount badge */}
-                    <Badge className="absolute top-3 left-3 rounded-full bg-accent text-accent-foreground px-2.5 py-1 text-[11px] font-bold shadow-sm border-transparent">
-                      <Percent className="h-3 w-3 mr-1" />
-                      {discount}% OFF
-                    </Badge>
+                    {/* Discount badge — hidden if list price missing or zero (avoids NaN / misleading %) */}
+                    {discountPercent !== null && discountPercent > 0 ? (
+                      <Badge className="absolute top-3 left-3 rounded-full bg-accent text-accent-foreground px-2.5 py-1 text-[11px] font-bold shadow-sm border-transparent">
+                        <Percent className="h-3 w-3 mr-1" />
+                        {discountPercent}% OFF
+                      </Badge>
+                    ) : null}
                   </div>
 
                   {/* Content */}
@@ -189,7 +238,7 @@ export default function ComboDeals() {
                       </div>
                       <Button
                         size="sm"
-                        onClick={() => handleAddCombo(combo)}
+                        onClick={(e) => handleAddCombo(combo, e)}
                         disabled={isAdded}
                         className={`rounded-full gap-1.5 text-xs font-semibold h-9 px-4 transition-all duration-300 ${
                           isAdded

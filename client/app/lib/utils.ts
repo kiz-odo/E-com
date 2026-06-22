@@ -19,6 +19,23 @@ export function formatPriceSi(amount: number): string {
     .trim();
 }
 
+const PRODUCT_IMAGE_FALLBACK = '/hero/hero-vegetables.jpg';
+
+export function resolveProductImageUrl(imageUrl?: string | null): string {
+  const normalized = typeof imageUrl === 'string' ? imageUrl.trim() : '';
+  if (!normalized) return PRODUCT_IMAGE_FALLBACK;
+
+  if (normalized.startsWith('http://') || normalized.startsWith('https://')) {
+    return normalized;
+  }
+
+  if (normalized.startsWith('/')) {
+    return normalized;
+  }
+
+  return `/${normalized}`;
+}
+
 export function getProductEmoji(categoryName: string): string {
   const map: Record<string, string> = {
     'vegetables': '🥬',

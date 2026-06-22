@@ -11,6 +11,7 @@ import { Separator } from '@/components/ui/separator';
 import { Order, OrderStatus } from '@/app/types';
 import { useLanguage } from '@/app/context/LanguageContext';
 import api from '@/app/lib/api';
+import { buildSseUrl } from '@/app/lib/api-url';
 import { formatPrice, getProductEmoji } from '@/app/lib/utils';
 import { cn } from '@/lib/utils';
 
@@ -71,7 +72,8 @@ export default function OrderDetailPage() {
         const token = api.getToken();
         if (!token) return;
 
-        const eventSource = new EventSource(`/api/events/stream?token=${token}`);
+        const streamUrl = `${buildSseUrl('/events/stream')}?token=${encodeURIComponent(token)}`;
+        const eventSource = new EventSource(streamUrl);
 
         eventSource.addEventListener('order:updated', (event) => {
             try {

@@ -6,30 +6,46 @@ import api from '@/app/lib/api';
 import { useLanguage } from '@/app/context/LanguageContext';
 import { formatPrice, getOrderStatusColor, getOrderStatusLabel, formatDate } from '@/app/lib/utils';
 import { Button } from '@/components/ui/button';
+import { Order } from '@/app/types';
 
 export default function OrderDetailPage() {
   const { id } = useParams();
   const { t, lang } = useLanguage();
-  const [order, setOrder] = useState<any>(null);
+  const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (id) fetchOrder();
-  }, [id]);
+    const fetchOrder = async () => {
+      try {
+        const res = await api.orders.getById(id as string);
+        if (res.success === false) {
+          setOrder(null);
+          setErrorMessage(res.message || t('common.error'));
+          return;
+        }
 
-  const fetchOrder = async () => {
-    try {
-      const res = await api.orders.getById(id as string);
-      setOrder(res.data);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setLoading(false);
-    }
-  };
+        setErrorMessage(null);
+        setOrder(res.data as Order);
+      } catch (e) {
+        setOrder(null);
+        setErrorMessage(e instanceof Error ? e.message : t('common.error'));
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    if (id) fetchOrder();
+  }, [id, t]);
 
   if (loading) return <div>{t('common.loading')}</div>;
-  if (!order) return <div>Order not found.</div>;
+  if (!order) {
+    return (
+      <div>
+        {errorMessage || 'Order not found.'}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8">

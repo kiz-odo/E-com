@@ -13,6 +13,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Recipe, Product } from '@/app/types';
 import { useLanguage } from '@/app/context/LanguageContext';
 import api from '@/app/lib/api';
+import { resolveProductImageUrl } from '@/app/lib/utils';
 import { cn } from '@/lib/utils';
 
 /* The API may return an optional difficulty field not yet in the shared type */
@@ -302,16 +303,13 @@ export default function RecipeDetailPage() {
                                 >
                                     {/* Product image / fallback */}
                                     <div className="relative h-32 bg-gradient-to-br from-green-50 to-emerald-100 dark:from-green-950/30 dark:to-emerald-900/20 flex items-center justify-center">
-                                        {product.images && product.images.length > 0 ? (
-                                            <Image
-                                                src={product.images[0]}
-                                                alt={t(product.name_en, product.name_si)}
-                                                fill
-                                                className="object-cover transition-transform duration-500 group-hover:scale-105"
-                                            />
-                                        ) : (
-                                            <span className="text-4xl select-none">{'\uD83E\uDD66'}</span>
-                                        )}
+                                        <Image
+                                            src={resolveProductImageUrl(product.images?.[0])}
+                                            alt={t(product.name_en, product.name_si)}
+                                            fill
+                                            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                                            className="object-cover transition-transform duration-500 group-hover:scale-105"
+                                        />
                                     </div>
 
                                     <CardContent className="p-4">

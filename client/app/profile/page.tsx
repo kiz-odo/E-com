@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '@/app/context/AuthContext';
 import { useLanguage } from '@/app/context/LanguageContext';
-import api from '@/app/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -50,7 +49,7 @@ export default function ProfileSettingsPage() {
           <select 
             className="w-full border rounded-md p-2"
             value={lang} 
-            onChange={(e) => setLang(e.target.value as any)}
+            onChange={(e) => setLang(e.target.value as 'en' | 'si')}
           >
             <option value="en">English</option>
             <option value="si">සිංහල</option>

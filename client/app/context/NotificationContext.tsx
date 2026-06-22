@@ -2,7 +2,8 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import api from '@/app/lib/api';
-import { buildApiUrl } from '@/app/lib/api-url';
+import { buildSseUrl } from '@/app/lib/api-url';
+import { connectAuthenticatedSse } from '@/app/lib/sse-auth';
 import { Notification } from '@/app/types';
 import { useAuth } from './AuthContext';
 
@@ -33,21 +34,31 @@ export const NotificationProvider = ({ children }: { children: React.ReactNode }
   }
 
   function setupSSE() {
-    const eventSource = new EventSource(buildApiUrl('/events/stream'), { withCredentials: true });
+    const ac = new AbortController();
+    const streamUrl = buildSseUrl('/events/stream');
 
-    eventSource.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        if (data.type === 'notification') {
-          setNotifications(prev => [data.payload, ...prev]);
-        }
-      } catch {
-        // ignore
-      }
-    };
+    const { close } = connectAuthenticatedSse(
+      streamUrl,
+      {
+        onData: (raw) => {
+          try {
+            const data = JSON.parse(raw) as { type?: string; payload?: Notification };
+            if (data.type === 'notification' && data.payload) {
+              const payload = data.payload;
+              setNotifications((prev) => [payload, ...prev]);
+            }
+          } catch {
+            // ignore malformed chunks / heartbeats
+          }
+        },
+      },
+      () => api.getToken(),
+      ac.signal,
+    );
 
     return () => {
-      eventSource.close();
+      close();
+      ac.abort();
     };
   }
 

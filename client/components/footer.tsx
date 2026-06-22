@@ -40,6 +40,8 @@ export default function Footer() {
                   src="/logo.png"
                   alt="Vegetable & Fruit Shop"
                   fill
+                  sizes="44px"
+                  unoptimized
                   className="object-cover"
                 />
               </div>
@@ -171,7 +173,10 @@ export default function Footer() {
             </p>
             <div className="flex gap-2">
               <input
+                id="footer-email"
+                name="email"
                 type="email"
+                autoComplete="email"
                 placeholder={t("Your email", "ඔබේ ඊමේල්")}
                 className={cn(
                   "flex-1 rounded-full border border-border/60 bg-background/70 dark:bg-secondary/40",

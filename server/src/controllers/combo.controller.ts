@@ -5,6 +5,7 @@ import { COLLECTIONS } from '../config/constants';
 import { sendSuccess, sendError } from '../utils/response';
 import { generateId, now } from '../utils/helpers';
 import type { ComboItem } from '../types';
+import logger from '../config/logger';
 
 type ProductDocData = Record<string, unknown>;
 
@@ -14,7 +15,7 @@ const ALLOWED_COMBO_FIELDS = ['name_en', 'name_si', 'description_en', 'descripti
 /**
  * @description Get all combo deals
  */
-export const getCombos = async (req: Request, res: Response): Promise<void> => {
+export const getCombos = async (_req: Request, res: Response): Promise<void> => {
     try {
         const snapshot = await db.collection(COLLECTIONS.COMBOS)
             .where('isActive', '==', true)
@@ -23,6 +24,7 @@ export const getCombos = async (req: Request, res: Response): Promise<void> => {
         const combos = snapshot.docs.map((doc: admin.firestore.QueryDocumentSnapshot) => ({ id: doc.id, ...doc.data() }));
         sendSuccess(res, combos, 'Combo deals retrieved');
     } catch (error) {
+        logger.error('Combo: Get combos error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get combos', 500);
     }
 };
@@ -66,6 +68,7 @@ export const getComboById = async (req: Request, res: Response): Promise<void> =
 
         sendSuccess(res, { ...comboData, itemsWithDetails }, 'Combo retrieved');
     } catch (error) {
+        logger.error('Combo: Get combo by ID error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get combo', 500);
     }
 };
@@ -98,6 +101,7 @@ export const createCombo = async (req: Request, res: Response): Promise<void> =>
         await db.collection(COLLECTIONS.COMBOS).doc(id).set(combo);
         sendSuccess(res, combo, 'Combo created', 201);
     } catch (error) {
+        logger.error('Combo: Create combo error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to create combo', 500);
     }
 };
@@ -134,6 +138,7 @@ export const updateCombo = async (req: Request, res: Response): Promise<void> =>
 
         sendSuccess(res, { id: updated.id, ...updated.data() }, 'Combo updated');
     } catch (error) {
+        logger.error('Combo: Update combo error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to update combo', 500);
     }
 };
@@ -158,6 +163,7 @@ export const deleteCombo = async (req: Request, res: Response): Promise<void> =>
         });
         sendSuccess(res, null, 'Combo deleted');
     } catch (error) {
+        logger.error('Combo: Delete combo error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to delete combo', 500);
     }
 };

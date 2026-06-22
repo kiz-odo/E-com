@@ -4,6 +4,7 @@ import { db } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import { sendSuccess, sendError } from '../utils/response';
 import { generateId, now, paginate } from '../utils/helpers';
+import logger from '../config/logger';
 
 /**
  * @description Create a product review
@@ -64,6 +65,7 @@ export const createReview = async (req: Request, res: Response): Promise<void> =
         await db.collection(COLLECTIONS.REVIEWS).doc(id).set(review);
         sendSuccess(res, review, 'Review submitted successfully', 201);
     } catch (error) {
+        logger.error('Review: Create review error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to create review', 500);
     }
 };
@@ -106,6 +108,7 @@ export const getProductReviews = async (req: Request, res: Response): Promise<vo
             totalPages: result.totalPages,
         });
     } catch (error) {
+        logger.error('Review: Get product reviews error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get reviews', 500);
     }
 };
@@ -137,6 +140,7 @@ export const moderateReview = async (req: Request, res: Response): Promise<void>
 
         sendSuccess(res, null, `Review ${status}`);
     } catch (error) {
+        logger.error('Review: Moderate review error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to moderate review', 500);
     }
 };
@@ -170,6 +174,7 @@ export const getAllReviews = async (req: Request, res: Response): Promise<void> 
             totalPages: result.totalPages,
         });
     } catch (error) {
+        logger.error('Review: Get all reviews error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get reviews', 500);
     }
 };

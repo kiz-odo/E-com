@@ -82,7 +82,7 @@ export const getRevenueAnalytics = async (req: Request, res: Response): Promise<
 /**
  * Customer analytics: new vs returning, CLV, retention.
  */
-export const getCustomerAnalytics = async (req: Request, res: Response): Promise<void> => {
+export const getCustomerAnalytics = async (_req: Request, res: Response): Promise<void> => {
     try {
         const [usersSnap, ordersSnap] = await Promise.all([
             db.collection(COLLECTIONS.USERS).where('role', '==', 'customer').get(),
@@ -153,7 +153,7 @@ export const getCustomerAnalytics = async (req: Request, res: Response): Promise
 /**
  * Product analytics: top/bottom sellers, category breakdown, stock turnover.
  */
-export const getProductAnalytics = async (req: Request, res: Response): Promise<void> => {
+export const getProductAnalytics = async (_req: Request, res: Response): Promise<void> => {
     try {
         const [productsSnap, ordersSnap, categoriesSnap] = await Promise.all([
             db.collection(COLLECTIONS.PRODUCTS).get(),
@@ -229,7 +229,7 @@ export const getProductAnalytics = async (req: Request, res: Response): Promise<
 /**
  * Delivery analytics: slot distribution, area breakdown, driver performance.
  */
-export const getDeliveryAnalytics = async (req: Request, res: Response): Promise<void> => {
+export const getDeliveryAnalytics = async (_req: Request, res: Response): Promise<void> => {
     try {
         const ordersSnap = await db.collection(COLLECTIONS.ORDERS).get();
         const orders = ordersSnap.docs.map(doc => doc.data());
@@ -304,7 +304,7 @@ export const getDeliveryAnalytics = async (req: Request, res: Response): Promise
 /**
  * Financial summary: revenue, loyalty, fees, cancellations.
  */
-export const getFinancialSummary = async (req: Request, res: Response): Promise<void> => {
+export const getFinancialSummary = async (_req: Request, res: Response): Promise<void> => {
     try {
         const [ordersSnap, paymentsSnap, loyaltySnap] = await Promise.all([
             db.collection(COLLECTIONS.ORDERS).get(),

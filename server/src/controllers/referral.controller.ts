@@ -231,7 +231,7 @@ export const applyReferralCode = async (req: Request, res: Response): Promise<vo
 /**
  * Get referral leaderboard (Admin).
  */
-export const getReferralLeaderboard = async (req: Request, res: Response): Promise<void> => {
+export const getReferralLeaderboard = async (_req: Request, res: Response): Promise<void> => {
     try {
         const snapshot = await db.collection(COLLECTIONS_REFERRALS)
             .where('type', '==', 'redemption')

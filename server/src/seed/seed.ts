@@ -4,6 +4,7 @@ dotenv.config();
 import { db } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import { now, buildSearchTerms } from '../utils/helpers';
+import { normalizeProductWeightOptions } from '../utils/productWeights';
 
 // ─── Seed Data ────────────────────────────────────────────────────────
 
@@ -750,6 +751,11 @@ async function seed() {
         for (const product of products) {
             const fullProduct = {
                 ...product,
+                weightOptions: normalizeProductWeightOptions({
+                    categoryId: product.categoryId,
+                    basePrice: product.basePrice,
+                    weightOptions: product.weightOptions,
+                }),
                 searchTerms: buildSearchTerms(product.name_en, product.name_si, product.description_en),
                 createdAt: timestamp,
                 updatedAt: timestamp,

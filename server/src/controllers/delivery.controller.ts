@@ -3,6 +3,7 @@ import { db } from '../config/firebase';
 import { COLLECTIONS, FREE_DELIVERY_THRESHOLD, DELIVERY_FEE } from '../config/constants';
 import { sendSuccess, sendError } from '../utils/response';
 import { now } from '../utils/helpers';
+import logger from '../config/logger';
 
 export const getDeliveryConfigHelper = async (): Promise<{ deliveryFee: number, freeDeliveryThreshold: number }> => {
     try {
@@ -15,7 +16,7 @@ export const getDeliveryConfigHelper = async (): Promise<{ deliveryFee: number, 
             };
         }
     } catch (e) {
-        // ignore
+        logger.error('Delivery: Get delivery config helper error', { error: e instanceof Error ? e.message : 'Unknown error' });
     }
     return { deliveryFee: DELIVERY_FEE, freeDeliveryThreshold: FREE_DELIVERY_THRESHOLD };
 };
@@ -49,6 +50,7 @@ export const validateDeliveryArea = async (req: Request, res: Response): Promise
                 : 'Sorry, we do not deliver to your area yet.',
         }, isAvailable ? 'Delivery available' : 'Delivery not available');
     } catch (error) {
+        logger.error('Delivery: Validate delivery area error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to validate delivery area', 500);
     }
 };
@@ -96,6 +98,7 @@ export const getDeliverySlots = async (req: Request, res: Response): Promise<voi
 
         sendSuccess(res, slots, 'Delivery slots retrieved');
     } catch (error) {
+        logger.error('Delivery: Get delivery slots error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get delivery slots', 500);
     }
 };
@@ -103,12 +106,13 @@ export const getDeliverySlots = async (req: Request, res: Response): Promise<voi
 /**
  * @description Get all delivery areas (Admin)
  */
-export const getDeliveryAreas = async (req: Request, res: Response): Promise<void> => {
+export const getDeliveryAreas = async (_req: Request, res: Response): Promise<void> => {
     try {
         const snapshot = await db.collection(COLLECTIONS.DELIVERY_AREAS).get();
         const areas = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         sendSuccess(res, areas, 'Delivery areas retrieved');
     } catch (error) {
+        logger.error('Delivery: Get delivery areas error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get delivery areas', 500);
     }
 };
@@ -136,6 +140,7 @@ export const calculateDeliveryFee = async (req: Request, res: Response): Promise
                 : `Delivery fee: Rs. ${fee}. Add Rs. ${freeDeliveryThreshold - subtotal} more for free delivery.`,
         }, 'Delivery fee calculated');
     } catch (error) {
+        logger.error('Delivery: Calculate delivery fee error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to calculate delivery fee', 500);
     }
 };
@@ -143,11 +148,12 @@ export const calculateDeliveryFee = async (req: Request, res: Response): Promise
 /**
  * @description Get delivery settings
  */
-export const getDeliverySettings = async (req: Request, res: Response): Promise<void> => {
+export const getDeliverySettings = async (_req: Request, res: Response): Promise<void> => {
     try {
         const config = await getDeliveryConfigHelper();
         sendSuccess(res, config, 'Delivery settings retrieved');
     } catch (error) {
+        logger.error('Delivery: Get delivery settings error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get delivery settings', 500);
     }
 };
@@ -173,6 +179,7 @@ export const updateDeliverySettings = async (req: Request, res: Response): Promi
         await db.collection(COLLECTIONS.SETTINGS).doc('delivery').set(updates, { merge: true });
         sendSuccess(res, updates, 'Delivery settings updated');
     } catch (error) {
+        logger.error('Delivery: Update delivery settings error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to update delivery settings', 500);
     }
 };

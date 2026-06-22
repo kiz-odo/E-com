@@ -17,9 +17,18 @@ const nonNegativeNumber = z.number().min(0, 'Must be a non-negative number');
 const nonEmptyString = z.string().trim().min(1, 'Cannot be empty').max(1000);
 const weightString = z.string().trim().min(1).max(32);
 
+const passwordSchema = z.string()
+    .min(8, 'Password must be at least 8 characters long')
+    .max(128, 'Password must not exceed 128 characters')
+    .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
+    .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+    .regex(/[0-9]/, 'Password must contain at least one digit')
+    .regex(/[^a-zA-Z0-9]/, 'Password must contain at least one special character');
+
 // Auth schemas
 export const registerSchema = z.object({
     email,
+    password: passwordSchema,
     name: z.string().trim().min(2, 'Name must be at least 2 characters').max(100),
     phone: sriLankanPhone,
     preferredLanguage: z.enum(['en', 'si']).optional(),

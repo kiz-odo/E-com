@@ -170,5 +170,53 @@ describe('API Integration Tests', () => {
             expect(res.body.success).toBe(true);
             expect(res.body.data).toEqual(expect.objectContaining({ received: true }));
         });
+
+        it('POST /api/events/client-error should reject raw body larger than 16kb', async () => {
+            const res = await request(app)
+                .post('/api/events/client-error')
+                .set('Content-Type', 'application/json')
+                .send(
+                    JSON.stringify({
+                        source: 'test-suite',
+                        message: 'x'.repeat(20_000),
+                    }),
+                );
+
+            expect(res.status).toBe(413);
+            expect(res.body.success).toBe(false);
+        });
+    });
+
+    describe('PayHere webhook (HTTP)', () => {
+        const originalOnline = process.env.ENABLE_ONLINE_PAYMENTS;
+
+        beforeEach(() => {
+            process.env.ENABLE_ONLINE_PAYMENTS = 'true';
+        });
+
+        afterEach(() => {
+            if (originalOnline === undefined) {
+                delete process.env.ENABLE_ONLINE_PAYMENTS;
+            } else {
+                process.env.ENABLE_ONLINE_PAYMENTS = originalOnline;
+            }
+        });
+
+        it('POST /api/payment-webhook/payhere/notify should return 400 for invalid signature', async () => {
+            const res = await request(app)
+                .post('/api/payment-webhook/payhere/notify')
+                .send({
+                    merchant_id: 'test_merchant',
+                    order_id: 'ord-int-1',
+                    payhere_amount: '100.00',
+                    payhere_currency: 'LKR',
+                    status_code: '2',
+                    md5sig: 'INVALID_MD5_SIGNATURE',
+                    payment_id: 'pay-int-1',
+                });
+
+            expect(res.status).toBe(400);
+            expect(res.text).toMatch(/Invalid signature/i);
+        });
     });
 });

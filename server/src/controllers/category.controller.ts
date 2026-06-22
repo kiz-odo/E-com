@@ -4,6 +4,7 @@ import { db } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import { sendSuccess, sendError } from '../utils/response';
 import { generateId, now } from '../utils/helpers';
+import logger from '../config/logger';
 
 // Fields allowed in category updates (whitelist approach)
 const ALLOWED_CATEGORY_FIELDS = ['name_en', 'name_si', 'description_en', 'description_si', 'icon', 'image', 'sortOrder'];
@@ -11,7 +12,7 @@ const ALLOWED_CATEGORY_FIELDS = ['name_en', 'name_si', 'description_en', 'descri
 /**
  * @description Get all categories
  */
-export const getCategories = async (req: Request, res: Response): Promise<void> => {
+export const getCategories = async (_req: Request, res: Response): Promise<void> => {
     try {
         const snapshot = await db.collection(COLLECTIONS.CATEGORIES)
             .where('isActive', '==', true)
@@ -24,6 +25,7 @@ export const getCategories = async (req: Request, res: Response): Promise<void> 
 
         sendSuccess(res, categories, 'Categories retrieved');
     } catch (error) {
+        logger.error('Category: Get categories error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get categories', 500);
     }
 };
@@ -43,6 +45,7 @@ export const getCategoryById = async (req: Request, res: Response): Promise<void
 
         sendSuccess(res, { id: doc.id, ...doc.data() }, 'Category retrieved');
     } catch (error) {
+        logger.error('Category: Get category error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get category', 500);
     }
 };
@@ -73,6 +76,7 @@ export const createCategory = async (req: Request, res: Response): Promise<void>
         await db.collection(COLLECTIONS.CATEGORIES).doc(id).set(category);
         sendSuccess(res, category, 'Category created', 201);
     } catch (error) {
+        logger.error('Category: Create category error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to create category', 500);
     }
 };
@@ -109,6 +113,7 @@ export const updateCategory = async (req: Request, res: Response): Promise<void>
 
         sendSuccess(res, { id: updated.id, ...updated.data() }, 'Category updated');
     } catch (error) {
+        logger.error('Category: Update category error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to update category', 500);
     }
 };
@@ -133,6 +138,7 @@ export const deleteCategory = async (req: Request, res: Response): Promise<void>
         });
         sendSuccess(res, null, 'Category deleted');
     } catch (error) {
+        logger.error('Category: Delete category error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to delete category', 500);
     }
 };

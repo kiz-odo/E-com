@@ -1,12 +1,13 @@
 import express from 'express';
 import { handlePayhereNotify, handlePayhereReturn, handlePayhereCancel } from '../controllers/payhere-webhook.controller';
 import { sensitiveLimiter } from '../middleware/rateLimiter';
+import { webhookIpAllowlist } from '../middleware/webhookIpAllowlist';
 
 const router = express.Router();
-const ONLINE_PAYMENTS_ENABLED = process.env.ENABLE_ONLINE_PAYMENTS === 'true';
 
+/** Read at request time so tests and dynamic config can toggle without reloading the module. */
 const rejectWhenOnlinePaymentsDisabled: express.RequestHandler = (_req, res, next) => {
-	if (ONLINE_PAYMENTS_ENABLED) {
+	if (process.env.ENABLE_ONLINE_PAYMENTS === 'true') {
 		next();
 		return;
 	}
@@ -25,7 +26,7 @@ const rejectWhenOnlinePaymentsDisabled: express.RequestHandler = (_req, res, nex
  *     summary: Payhere payment notification webhook
  *     description: Receives payment status updates from Payhere
  */
-router.post('/payhere/notify', rejectWhenOnlinePaymentsDisabled, sensitiveLimiter, handlePayhereNotify);
+router.post('/payhere/notify', webhookIpAllowlist, rejectWhenOnlinePaymentsDisabled, sensitiveLimiter, handlePayhereNotify);
 
 /**
  * @swagger

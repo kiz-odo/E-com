@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import Link from "next/link"
 import { ArrowRight, Truck, ShieldCheck, Leaf, Clock, Sparkles } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -73,23 +74,48 @@ export default function HeroSection() {
             </div>
           </div>
 
-          {/* Emoji grid (replacing images with large emoji cards) */}
+          {/* Hero image grid */}
           <div className="relative">
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-3">
-                <div className="relative aspect-[3/4] rounded-2xl overflow-hidden shadow-lg shadow-foreground/5 bg-secondary/50 flex items-center justify-center">
-                  <span className="text-8xl select-none drop-shadow-sm">&#x1F966;</span>
+                <div className="relative aspect-[3/4] rounded-2xl overflow-hidden shadow-lg shadow-foreground/5 bg-secondary/50 transition-all duration-500 hover:shadow-xl hover:shadow-primary/20 hover:scale-105 animate-in fade-in slide-in-from-bottom-8 duration-700" style={{ animationDelay: '0ms' }}>
+                  <Image
+                    src="/hero/hero-vegetables.jpg"
+                    alt="Fresh vegetables"
+                    fill
+                    className="object-cover object-[50%_45%]"
+                    sizes="(min-width: 1024px) 18rem, 45vw"
+                    priority
+                  />
                 </div>
-                <div className="relative aspect-square rounded-2xl overflow-hidden shadow-lg shadow-foreground/5 bg-secondary/50 flex items-center justify-center">
-                  <span className="text-8xl select-none drop-shadow-sm">&#x1F336;&#xFE0F;</span>
+                <div className="relative aspect-square rounded-2xl overflow-hidden shadow-lg shadow-foreground/5 bg-secondary/50 transition-all duration-500 hover:shadow-xl hover:shadow-primary/20 hover:scale-105 animate-in fade-in slide-in-from-bottom-8 duration-700" style={{ animationDelay: '150ms' }}>
+                  <Image
+                    src="/hero/cat-spices.jpg"
+                    alt="Spices"
+                    fill
+                    className="object-cover object-[50%_50%]"
+                    sizes="(min-width: 1024px) 12rem, 45vw"
+                  />
                 </div>
               </div>
               <div className="space-y-3 pt-8">
-                <div className="relative aspect-square rounded-2xl overflow-hidden shadow-lg shadow-foreground/5 bg-secondary/50 flex items-center justify-center">
-                  <span className="text-8xl select-none drop-shadow-sm">&#x1F34C;</span>
+                <div className="relative aspect-square rounded-2xl overflow-hidden shadow-lg shadow-foreground/5 bg-secondary/50 transition-all duration-500 hover:shadow-xl hover:shadow-primary/20 hover:scale-105 animate-in fade-in slide-in-from-bottom-8 duration-700" style={{ animationDelay: '100ms' }}>
+                  <Image
+                    src="/hero/cat-fruits.jpg"
+                    alt="Fruits"
+                    fill
+                    className="object-cover object-[52%_60%]"
+                    sizes="(min-width: 1024px) 12rem, 45vw"
+                  />
                 </div>
-                <div className="relative aspect-[3/4] rounded-2xl overflow-hidden shadow-lg shadow-foreground/5 bg-secondary/50 flex items-center justify-center">
-                  <span className="text-8xl select-none drop-shadow-sm">&#x1F96C;</span>
+                <div className="relative aspect-[3/4] rounded-2xl overflow-hidden shadow-lg shadow-foreground/5 bg-secondary/50 transition-all duration-500 hover:shadow-xl hover:shadow-primary/20 hover:scale-105 animate-in fade-in slide-in-from-bottom-8 duration-700" style={{ animationDelay: '250ms' }}>
+                  <Image
+                    src="/hero/cat-leafy.jpg"
+                    alt="Leafy vegetables"
+                    fill
+                    className="object-cover object-[50%_40%]"
+                    sizes="(min-width: 1024px) 12rem, 45vw"
+                  />
                 </div>
               </div>
             </div>

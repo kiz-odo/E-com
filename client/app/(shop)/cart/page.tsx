@@ -8,7 +8,7 @@ import { useLanguage } from '@/app/context/LanguageContext';
 import api from '@/app/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { formatPrice } from '@/app/lib/utils';
+import { formatPrice, resolveProductImageUrl } from '@/app/lib/utils';
 import Image from 'next/image';
 
 export default function CartPage() {
@@ -51,7 +51,13 @@ export default function CartPage() {
           {items.map(item => (
             <div key={`${item.productId}-${item.weight}`} className="flex items-center gap-4 bg-card border rounded-lg p-4">
               <div className="relative w-20 h-20 bg-muted rounded">
-                {item.image && <Image src={item.image} alt={item.productName_en} fill className="object-cover rounded" />}
+                <Image
+                  src={resolveProductImageUrl(item.image)}
+                  alt={item.productName_en}
+                  fill
+                  sizes="80px"
+                  className="object-cover rounded"
+                />
               </div>
               <div className="flex-1">
                 <h3 className="font-semibold">{lang === 'si' ? item.productName_si : item.productName_en}</h3>

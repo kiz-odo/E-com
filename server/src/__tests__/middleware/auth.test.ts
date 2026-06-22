@@ -1,5 +1,17 @@
 import { Request, Response, NextFunction } from 'express';
 
+jest.mock('../../config/redis', () => ({
+    blacklistTokenInRedis: jest.fn().mockResolvedValue(undefined),
+    isTokenBlacklistedInRedis: jest.fn().mockResolvedValue(false),
+    // requireAdmin/requireDriver re-validate the role against Firestore, cached via these.
+    getFromCache: jest.fn().mockResolvedValue(null),
+    setInCache: jest.fn().mockResolvedValue(undefined),
+}));
+
+// Holds the Firestore user document returned by getVerifiedUserMeta's lookup.
+// Tests reassign this to control the user's current role/isActive state.
+let mockUserDoc: { exists: boolean; data?: () => Record<string, unknown> } = { exists: false };
+
 // Mock Firebase before importing auth middleware
 jest.mock('../../config/firebase', () => ({
     auth: {
@@ -8,14 +20,15 @@ jest.mock('../../config/firebase', () => ({
     db: {
         collection: jest.fn().mockReturnValue({
             doc: jest.fn().mockReturnValue({
-                get: jest.fn().mockResolvedValue({ exists: false }),
+                get: jest.fn().mockImplementation(() => Promise.resolve(mockUserDoc)),
             }),
         }),
     },
 }));
 
-import { authenticate, requireAdmin, requireDriver } from '../../middleware/auth';
+import { authenticate, requireAdmin, requireDriver, requireRecentAuth } from '../../middleware/auth';
 import { auth } from '../../config/firebase';
+import { isTokenBlacklistedInRedis } from '../../config/redis';
 
 type MockAuthUser = { uid: string; email: string; role?: string; emailVerified?: boolean } | undefined;
 
@@ -41,6 +54,7 @@ describe('auth middleware', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockNext = jest.fn();
+        mockUserDoc = { exists: false };
     });
 
     describe('authenticate', () => {
@@ -182,20 +196,23 @@ describe('auth middleware', () => {
     });
 
     describe('requireAdmin', () => {
-        it('should allow admin users', () => {
+        it('should allow admin users', async () => {
+            // Role is re-validated against Firestore, not trusted from the token claim.
+            mockUserDoc = { exists: true, data: () => ({ role: 'admin', isActive: true }) };
             const req = mockRequest({}, { uid: '1', email: 'admin@test.com', role: 'admin' });
             const res = mockResponse();
 
-            requireAdmin(req, res, mockNext);
+            await requireAdmin(req, res, mockNext);
 
             expect(mockNext).toHaveBeenCalled();
         });
 
-        it('should reject non-admin users', () => {
+        it('should reject non-admin users', async () => {
+            mockUserDoc = { exists: true, data: () => ({ role: 'customer', isActive: true }) };
             const req = mockRequest({}, { uid: '1', email: 'user@test.com', role: 'customer' });
             const res = mockResponse();
 
-            requireAdmin(req, res, mockNext);
+            await requireAdmin(req, res, mockNext);
 
             expect(res.status).toHaveBeenCalledWith(403);
             expect(res.json).toHaveBeenCalledWith(
@@ -206,42 +223,147 @@ describe('auth middleware', () => {
             );
         });
 
-        it('should reject when no user is set', () => {
+        it('should reject when no user is set', async () => {
             const req = mockRequest({});
             const res = mockResponse();
 
-            requireAdmin(req, res, mockNext);
+            await requireAdmin(req, res, mockNext);
+
+            expect(res.status).toHaveBeenCalledWith(403);
+        });
+
+        it('should fail closed (503) and NOT trust the token claim when re-validation errors', async () => {
+            // Firestore lookup throws → must deny rather than fall back to the (stale) token role.
+            mockUserDoc = { exists: true, get data(): never { throw new Error('Firestore unavailable'); } };
+            const req = mockRequest({}, { uid: '1', email: 'admin@test.com', role: 'admin' });
+            const res = mockResponse();
+
+            await requireAdmin(req, res, mockNext);
+
+            expect(res.status).toHaveBeenCalledWith(503);
+            expect(mockNext).not.toHaveBeenCalled();
+        });
+
+        it('should reject deactivated admins even with a valid admin role', async () => {
+            mockUserDoc = { exists: true, data: () => ({ role: 'admin', isActive: false }) };
+            const req = mockRequest({}, { uid: '1', email: 'admin@test.com', role: 'admin' });
+            const res = mockResponse();
+
+            await requireAdmin(req, res, mockNext);
+
+            expect(res.status).toHaveBeenCalledWith(403);
+            expect(mockNext).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('requireDriver', () => {
+        it('should allow driver users', async () => {
+            mockUserDoc = { exists: true, data: () => ({ role: 'driver', isActive: true }) };
+            const req = mockRequest({}, { uid: '1', email: 'driver@test.com', role: 'driver' });
+            const res = mockResponse();
+
+            await requireDriver(req, res, mockNext);
+
+            expect(mockNext).toHaveBeenCalled();
+        });
+
+        it('should allow admin users to access driver routes', async () => {
+            mockUserDoc = { exists: true, data: () => ({ role: 'admin', isActive: true }) };
+            const req = mockRequest({}, { uid: '1', email: 'admin@test.com', role: 'admin' });
+            const res = mockResponse();
+
+            await requireDriver(req, res, mockNext);
+
+            expect(mockNext).toHaveBeenCalled();
+        });
+
+        it('should reject customer users', async () => {
+            mockUserDoc = { exists: true, data: () => ({ role: 'customer', isActive: true }) };
+            const req = mockRequest({}, { uid: '1', email: 'user@test.com', role: 'customer' });
+            const res = mockResponse();
+
+            await requireDriver(req, res, mockNext);
 
             expect(res.status).toHaveBeenCalledWith(403);
         });
     });
 
-    describe('requireDriver', () => {
-        it('should allow driver users', () => {
-            const req = mockRequest({}, { uid: '1', email: 'driver@test.com', role: 'driver' });
+    describe('requireRecentAuth', () => {
+        it('should reject when Authorization header is missing', async () => {
+            const originalEnv = process.env.NODE_ENV;
+            process.env.NODE_ENV = 'production';
+
+            const req = mockRequest({});
             const res = mockResponse();
 
-            requireDriver(req, res, mockNext);
+            await requireRecentAuth(req, res, mockNext);
 
-            expect(mockNext).toHaveBeenCalled();
+            expect(res.status).toHaveBeenCalledWith(401);
+            expect(mockNext).not.toHaveBeenCalled();
+
+            process.env.NODE_ENV = originalEnv;
         });
 
-        it('should allow admin users to access driver routes', () => {
-            const req = mockRequest({}, { uid: '1', email: 'admin@test.com', role: 'admin' });
+        it('should reject blacklisted tokens before verifying with Firebase', async () => {
+            const originalEnv = process.env.NODE_ENV;
+            process.env.NODE_ENV = 'production';
+
+            (isTokenBlacklistedInRedis as jest.Mock).mockResolvedValueOnce(true);
+
+            const req = mockRequest({ authorization: 'Bearer header.payload.signature' });
             const res = mockResponse();
 
-            requireDriver(req, res, mockNext);
+            await requireRecentAuth(req, res, mockNext);
 
-            expect(mockNext).toHaveBeenCalled();
+            expect(auth.verifyIdToken).not.toHaveBeenCalled();
+            expect(res.status).toHaveBeenCalledWith(401);
+            expect(mockNext).not.toHaveBeenCalled();
+
+            process.env.NODE_ENV = originalEnv;
         });
 
-        it('should reject customer users', () => {
-            const req = mockRequest({}, { uid: '1', email: 'user@test.com', role: 'customer' });
+        it('should call next when token is recent and not blacklisted', async () => {
+            const originalEnv = process.env.NODE_ENV;
+            process.env.NODE_ENV = 'production';
+
+            (isTokenBlacklistedInRedis as jest.Mock).mockResolvedValueOnce(false);
+            (auth.verifyIdToken as jest.Mock).mockResolvedValueOnce({
+                uid: 'user-1',
+                auth_time: Math.floor(Date.now() / 1000) - 60,
+            });
+
+            const req = mockRequest({ authorization: 'Bearer header.payload.signature' });
             const res = mockResponse();
 
-            requireDriver(req, res, mockNext);
+            await requireRecentAuth(req, res, mockNext);
+
+            expect(mockNext).toHaveBeenCalled();
+
+            process.env.NODE_ENV = originalEnv;
+        });
+
+        it('should return 403 when last auth is older than 5 minutes', async () => {
+            const originalEnv = process.env.NODE_ENV;
+            process.env.NODE_ENV = 'production';
+
+            (isTokenBlacklistedInRedis as jest.Mock).mockResolvedValueOnce(false);
+            (auth.verifyIdToken as jest.Mock).mockResolvedValueOnce({
+                uid: 'user-1',
+                auth_time: Math.floor(Date.now() / 1000) - 400,
+            });
+
+            const req = mockRequest({ authorization: 'Bearer header.payload.signature' });
+            const res = mockResponse();
+
+            await requireRecentAuth(req, res, mockNext);
 
             expect(res.status).toHaveBeenCalledWith(403);
+            expect(res.json).toHaveBeenCalledWith(
+                expect.objectContaining({ code: 'REAUTH_REQUIRED' }),
+            );
+            expect(mockNext).not.toHaveBeenCalled();
+
+            process.env.NODE_ENV = originalEnv;
         });
     });
 });

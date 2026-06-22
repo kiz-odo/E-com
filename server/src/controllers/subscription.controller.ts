@@ -3,6 +3,7 @@ import { db } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import { sendSuccess, sendError } from '../utils/response';
 import { generateId, now } from '../utils/helpers';
+import logger from '../config/logger';
 
 type WeightOption = { weight: string; price: number };
 type SubscriptionItem = { productId: string; weight?: string; quantity?: number };
@@ -77,6 +78,7 @@ export const createSubscription = async (req: Request, res: Response): Promise<v
         await db.collection(COLLECTIONS.SUBSCRIPTIONS).doc(id).set(subscription);
         sendSuccess(res, subscription, 'Subscription created', 201);
     } catch (error: unknown) {
+        logger.error('Subscription: Create subscription error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to create subscription', 500);
     }
 };
@@ -99,6 +101,7 @@ export const getSubscriptions = async (req: Request, res: Response): Promise<voi
         const subscriptions = snapshot.docs.map(doc => doc.data());
         sendSuccess(res, subscriptions, 'Subscriptions retrieved');
     } catch (error: unknown) {
+        logger.error('Subscription: Get subscriptions error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get subscriptions', 500);
     }
 };
@@ -140,6 +143,7 @@ export const updateSubscription = async (req: Request, res: Response): Promise<v
 
         sendSuccess(res, updated.data(), 'Subscription updated');
     } catch (error: unknown) {
+        logger.error('Subscription: Update subscription error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to update subscription', 500);
     }
 };
@@ -170,6 +174,7 @@ export const cancelSubscription = async (req: Request, res: Response): Promise<v
         });
         sendSuccess(res, null, 'Subscription cancelled');
     } catch (error: unknown) {
+        logger.error('Subscription: Cancel subscription error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to cancel subscription', 500);
     }
 };

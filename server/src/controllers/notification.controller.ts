@@ -4,6 +4,7 @@ import { COLLECTIONS } from '../config/constants';
 import { sendSuccess, sendError } from '../utils/response';
 import { generateId, now } from '../utils/helpers';
 import type { Notification } from '../types';
+import logger from '../config/logger';
 
 /**
  * @description Send a notification
@@ -35,6 +36,7 @@ export const sendNotification = async (req: Request, res: Response): Promise<voi
         await db.collection(COLLECTIONS.NOTIFICATIONS).doc(id).set(notification);
         sendSuccess(res, notification, 'Notification sent', 201);
     } catch (error: unknown) {
+        logger.error('Notification: Send notification error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to send notification', 500);
     }
 };
@@ -67,6 +69,7 @@ export const getNotifications = async (req: Request, res: Response): Promise<voi
             unreadCount,
         }, 'Notifications retrieved');
     } catch (error: unknown) {
+        logger.error('Notification: Get notifications error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get notifications', 500);
     }
 };
@@ -103,6 +106,7 @@ export const markAsRead = async (req: Request, res: Response): Promise<void> => 
         await db.collection(COLLECTIONS.NOTIFICATIONS).doc(id).update({ isRead: true });
         sendSuccess(res, null, 'Notification marked as read');
     } catch (error: unknown) {
+        logger.error('Notification: Mark notification as read error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to mark notification', 500);
     }
 };
@@ -142,6 +146,7 @@ export const markAllAsRead = async (req: Request, res: Response): Promise<void> 
 
         sendSuccess(res, null, 'All notifications marked as read');
     } catch (error: unknown) {
+        logger.error('Notification: Mark all notifications as read error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to mark notifications', 500);
     }
 };
@@ -211,6 +216,7 @@ Thank you for your order! 🙏
             note: 'In production, this message would be sent automatically via WhatsApp Business API',
         }, 'WhatsApp summary generated');
     } catch (error: unknown) {
+        logger.error('Notification: Send WhatsApp summary error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to send WhatsApp summary', 500);
     }
 };

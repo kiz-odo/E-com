@@ -97,6 +97,8 @@ export default function Navbar() {
                 src="/logo.png"
                 alt="Vegetable & Fruit Shop"
                 fill
+                sizes="44px"
+                unoptimized
                 className="object-cover"
                 priority
               />
@@ -283,7 +285,10 @@ export default function Navbar() {
 
             {/* Cart */}
             <Link href="/cart" className="relative ml-1">
-              <div className="flex h-9 items-center gap-1.5 rounded-full bg-foreground/5 px-3 hover:bg-foreground/10 transition-colors">
+              <div
+                data-cart-target="navbar"
+                className="flex h-9 items-center gap-1.5 rounded-full bg-foreground/5 px-3 hover:bg-foreground/10 transition-colors"
+              >
                 <ShoppingCart className="h-[16px] w-[16px] text-foreground" />
                 {itemCount > 0 && (
                   <Badge
@@ -321,6 +326,8 @@ export default function Navbar() {
                         src="/logo.png"
                         alt="Vegetable & Fruit Shop"
                         fill
+                        sizes="44px"
+                        unoptimized
                         className="object-cover"
                       />
                     </div>

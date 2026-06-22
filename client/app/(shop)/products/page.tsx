@@ -20,36 +20,36 @@ function ProductsPageContent() {
   const [totalPages, setTotalPages] = useState(1);
 
   useEffect(() => {
+    const fetchProducts = async () => {
+      setLoading(true);
+      try {
+        const qs: Record<string, string> = { page: page.toString() };
+        searchParams.forEach((val, key) => {
+          qs[key] = val;
+        });
+        const res = await api.products.getAll(qs);
+
+        const data = res?.data as Product[] | { products?: Product[]; pagination?: { totalPages?: number } } | undefined;
+        const productsFromData = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.products)
+            ? data.products
+            : [];
+
+        const paginationFromRoot = (res as { pagination?: { totalPages?: number } } | undefined)?.pagination;
+        const paginationFromData = !Array.isArray(data) ? data?.pagination : undefined;
+
+        setProducts(productsFromData);
+        setTotalPages(paginationFromRoot?.totalPages || paginationFromData?.totalPages || 1);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
     fetchProducts();
-  }, [searchParamsKey, page]);
-
-  const fetchProducts = async () => {
-    setLoading(true);
-    try {
-      const qs: Record<string, string> = { page: page.toString() };
-      searchParams.forEach((val, key) => {
-        qs[key] = val;
-      });
-      const res = await api.products.getAll(qs);
-
-      const data = res?.data as Product[] | { products?: Product[]; pagination?: { totalPages?: number } } | undefined;
-      const productsFromData = Array.isArray(data)
-        ? data
-        : Array.isArray(data?.products)
-          ? data.products
-          : [];
-
-      const paginationFromRoot = (res as { pagination?: { totalPages?: number } } | undefined)?.pagination;
-      const paginationFromData = !Array.isArray(data) ? data?.pagination : undefined;
-
-      setProducts(productsFromData);
-      setTotalPages(paginationFromRoot?.totalPages || paginationFromData?.totalPages || 1);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [searchParamsKey, page, searchParams]);
 
   return (
     <div className="flex flex-col md:flex-row gap-6">

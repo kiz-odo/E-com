@@ -1,18 +1,17 @@
-import express from 'express';
+import 'dotenv/config';
+import './config/env';
+import crypto from 'crypto';
+import express, { type Request } from 'express';
 import cors from 'cors';
 import morgan from 'morgan';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
-import dotenv from 'dotenv';
 import logger from './config/logger';
 import swaggerUi from 'swagger-ui-express';
 
-// Load environment variables
-dotenv.config();
-
 import { swaggerSpec } from './config/swagger';
 import { apiLimiter } from './middleware/rateLimiter';
-import { errorHandler, notFoundHandler } from './middleware/errorHandler';
+import { AppError, errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { sanitizeBody } from './middleware/validate';
 import { cspMiddleware, hppMiddleware, noSqlInjectionGuard } from './middleware/security';
 import { csrfProtection, getCsrfToken } from './middleware/csrf';
@@ -41,6 +40,7 @@ import analyticsRoutes from './routes/analytics.routes';
 import referralRoutes from './routes/referral.routes';
 import eventsRoutes from './routes/events.routes';
 import searchRoutes from './routes/search.routes';
+import { COLLECTIONS } from './config/constants';
 import { metricsMiddleware, metricsEndpoint } from './services/metrics.service';
 import { startQueueProcessor, stopQueueProcessor } from './services/queue.service';
 import { shutdownRedis } from './config/redis';
@@ -48,11 +48,34 @@ import { shutdownRedis } from './config/redis';
 const app = express();
 const PORT = parseInt(process.env.PORT || '5000', 10);
 
+/** Public Swagger UI — disabled in production unless ENABLE_SWAGGER=true (use only on trusted networks). */
+const isSwaggerEnabled =
+    process.env.NODE_ENV !== 'production' ||
+    process.env.ENABLE_SWAGGER === 'true';
+
+const warmupFirestoreCollections = async (): Promise<void> => {
+    try {
+        const { db } = await import('./config/firebase');
+        await Promise.all([
+            db.collection(COLLECTIONS.PRODUCTS).limit(1).get(),
+            db.collection(COLLECTIONS.CATEGORIES).limit(1).get(),
+            db.collection(COLLECTIONS.COMBOS).limit(1).get(),
+        ]);
+        logger.info('Firestore warm-up completed for critical collections');
+    } catch (error: unknown) {
+        logger.warn('Firestore warm-up skipped', {
+            error: error instanceof Error ? error.message : String(error),
+        });
+    }
+};
+
 // ─── Global Middleware ────────────────────────────────────────────────
 app.set('trust proxy', 1); // Required for rate limiter behind reverse proxy
 
-// Security — CSP (relaxed for Swagger docs, strict everywhere else)
-app.use('/api-docs', cspMiddleware(true));
+// Security — CSP (relaxed for Swagger docs when enabled, strict everywhere else)
+if (isSwaggerEnabled) {
+    app.use('/api-docs', cspMiddleware(true));
+}
 app.use(cspMiddleware());
 
 // Response compression (gzip/brotli)
@@ -73,7 +96,15 @@ if (process.env.NODE_ENV !== 'test') {
     app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 }
 
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({
+    limit: '1mb',
+    verify: (req, _res, buf) => {
+        const path = (req as Request).originalUrl?.split('?')[0] ?? '';
+        if (req.method === 'POST' && path.endsWith('/events/client-error') && buf.length > 16_384) {
+            throw new AppError('Telemetry payload too large', 413, true);
+        }
+    },
+}));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());              // Required for CSRF double-submit cookies
 app.use(requestLogger);               // Structured request/response logging
@@ -84,20 +115,22 @@ app.use(csrfProtection);              // CSRF protection (skips webhooks/docs/sa
 app.use('/api', apiLimiter);
 app.use(metricsMiddleware);                // Prometheus metrics collection
 
-// ─── Swagger API Documentation ───────────────────────────────────────
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
-    customCss: `
+// ─── Swagger API Documentation (not exposed in production by default) ──
+if (isSwaggerEnabled) {
+    app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
+        customCss: `
     .swagger-ui .topbar { display: none }
     .swagger-ui .info .title { font-size: 2em; }
   `,
-    customSiteTitle: '🥬 Veggie E-Commerce API Documentation',
-    swaggerOptions: {
-        persistAuthorization: true,
-        docExpansion: 'none',
-        filter: true,
-        tagsSorter: 'alpha',
-    },
-}));
+        customSiteTitle: '🥬 Veggie E-Commerce API Documentation',
+        swaggerOptions: {
+            persistAuthorization: true,
+            docExpansion: 'none',
+            filter: true,
+            tagsSorter: 'alpha',
+        },
+    }));
+}
 
 // ─── CSRF Token Endpoint ──────────────────────────────────────────────
 app.get('/api/csrf-token', getCsrfToken);
@@ -141,7 +174,7 @@ app.get('/metrics', (req, res, next) => {
         const keyBuf = Buffer.from(key);
         const secretBuf = Buffer.from(secret);
         if (keyBuf.length !== secretBuf.length ||
-            !require('crypto').timingSafeEqual(keyBuf, secretBuf)) {
+            !crypto.timingSafeEqual(keyBuf, secretBuf)) {
             return res.status(401).json({ message: 'Unauthorized' });
         }
     } catch {
@@ -164,17 +197,24 @@ app.get('/api/health', async (_req, res) => {
         dbStatus = 'disconnected';
     }
     try {
-        const { getRedis } = await import('./config/redis');
+        const { getRedis, InMemoryRedis } = await import('./config/redis');
         const redis = await getRedis();
-        redisStatus = redis.status === 'ready' ? 'connected' : 'in-memory-fallback';
+        if (redis instanceof InMemoryRedis) {
+            redisStatus = 'in-memory-fallback';
+        } else {
+            redisStatus = redis.status === 'ready' ? 'connected' : 'disconnected';
+        }
     } catch {
         redisStatus = 'in-memory-fallback';
     }
 
     const healthy = dbStatus === 'connected';
+    const degraded = redisStatus !== 'connected';
     res.status(healthy ? 200 : 503).json({
         success: healthy,
-        message: healthy ? 'Veggie E-Commerce API is running!' : 'API is degraded',
+        message: !healthy ? 'API is down — database unreachable'
+            : degraded ? 'API is running (Redis degraded — using in-memory fallback)'
+            : 'Veggie E-Commerce API is running!',
         version: '1.1.0',
         timestamp: new Date().toISOString(),
         environment: process.env.NODE_ENV || 'development',
@@ -204,9 +244,18 @@ app.get('/api/live', (_req, res) => {
     res.status(200).json({ alive: true, uptime: Math.floor(process.uptime()) });
 });
 
-// ─── Root redirect to docs ────────────────────────────────────────────
+// ─── Root: docs in non-production; minimal JSON in production ─────────
 app.get('/', (_req, res) => {
-    res.redirect('/api-docs');
+    if (isSwaggerEnabled) {
+        res.redirect('/api-docs');
+        return;
+    }
+    res.status(200).json({
+        ok: true,
+        service: 'veggie-ecom-api',
+        health: '/api/health',
+        ready: '/api/ready',
+    });
 });
 
 // ─── Error Handling ───────────────────────────────────────────────────
@@ -220,10 +269,12 @@ if (process.env.NODE_ENV !== 'test') {
         logger.info(`Veggie E-Commerce API Server started`, {
             port: PORT,
             environment: process.env.NODE_ENV || 'development',
-            docs: `http://localhost:${PORT}/api-docs`,
+            ...(isSwaggerEnabled && { docs: `http://localhost:${PORT}/api-docs` }),
             health: `http://localhost:${PORT}/api/health`,
             metrics: `http://localhost:${PORT}/metrics`,
         });
+
+        void warmupFirestoreCollections();
 
         // Start background job processor
         startQueueProcessor();

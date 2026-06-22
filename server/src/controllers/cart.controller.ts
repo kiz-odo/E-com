@@ -4,6 +4,8 @@ import { db } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import { sendSuccess, sendError } from '../utils/response';
 import { now } from '../utils/helpers';
+import { normalizeProductWeightOptions } from '../utils/productWeights';
+import logger from '../config/logger';
 
 /**
  * @description Get cart for current user
@@ -25,6 +27,7 @@ export const getCart = async (req: Request, res: Response): Promise<void> => {
 
         sendSuccess(res, doc.data(), 'Cart retrieved');
     } catch (error) {
+        logger.error('Cart: Get cart error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get cart', 500);
     }
 };
@@ -71,8 +74,15 @@ export const addToCart = async (req: Request, res: Response): Promise<void> => {
             return;
         }
 
+        // Normalize weight options so standard non-leafy sizes always resolve consistently.
+        const normalizedWeightOptions = normalizeProductWeightOptions({
+            categoryId: product.categoryId,
+            basePrice: product.basePrice,
+            weightOptions: product.weightOptions,
+        });
+
         // Find price for selected weight
-        const weightOption = product.weightOptions?.find((w: Record<string, unknown>) => w.weight === weight);
+        const weightOption = normalizedWeightOptions.find((w) => w.weight === weight);
         const unitPrice = weightOption ? weightOption.price : product.basePrice;
 
         const cartItem = {
@@ -126,6 +136,7 @@ export const addToCart = async (req: Request, res: Response): Promise<void> => {
 
         sendSuccess(res, cart, 'Item added to cart');
     } catch (error) {
+        logger.error('Cart: Add to cart error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to add to cart', 500);
     }
 };
@@ -188,6 +199,7 @@ export const updateCartItem = async (req: Request, res: Response): Promise<void>
 
         sendSuccess(res, cart, 'Cart updated');
     } catch (error: unknown) {
+        logger.error('Cart: Update cart item error', { error: error instanceof Error ? error.message : 'Unknown error' });
         const message = error instanceof Error ? error.message : 'Failed to update cart';
         if (message === 'Cart not found' || message === 'Item not found in cart') {
             sendError(res, message, 404);
@@ -237,6 +249,7 @@ export const removeFromCart = async (req: Request, res: Response): Promise<void>
 
         sendSuccess(res, cart, 'Item removed from cart');
     } catch (error: unknown) {
+        logger.error('Cart: Remove from cart error', { error: error instanceof Error ? error.message : 'Unknown error' });
         const message = error instanceof Error ? error.message : 'Failed to remove item';
         if (message === 'Cart not found') {
             sendError(res, message, 404);
@@ -260,6 +273,7 @@ export const clearCart = async (req: Request, res: Response): Promise<void> => {
         await db.collection(COLLECTIONS.CARTS).doc(userId).delete();
         sendSuccess(res, { userId, items: [], totalAmount: 0 }, 'Cart cleared');
     } catch (error) {
+        logger.error('Cart: Clear cart error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to clear cart', 500);
     }
 };

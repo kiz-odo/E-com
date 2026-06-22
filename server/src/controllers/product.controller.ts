@@ -6,6 +6,8 @@ import { sendSuccess, sendError } from '../utils/response';
 import { generateId, now, buildSearchTerms, paginate } from '../utils/helpers';
 import { Product, CreateProductDTO } from '../types/product.types';
 import { uploadFile } from '../services/storage.service';
+import { normalizeProductWeightOptions } from '../utils/productWeights';
+import logger from '../config/logger';
 
 // Fields allowed in product updates (whitelist approach)
 const ALLOWED_PRODUCT_FIELDS = [
@@ -43,7 +45,18 @@ export const getProducts = async (req: Request, res: Response): Promise<void> =>
         }
 
         const snapshot = await query.get();
-        let products = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Product[];
+        let products = snapshot.docs.map((doc) => {
+            const data = doc.data() as Product;
+            return {
+                ...data,
+                id: doc.id,
+                weightOptions: normalizeProductWeightOptions({
+                    categoryId: data.categoryId,
+                    basePrice: data.basePrice,
+                    weightOptions: data.weightOptions,
+                }),
+            };
+        }) as Product[];
 
         // Filter by price range (client-side — Firestore limitation with multi-field queries)
         if (minPrice) {
@@ -90,6 +103,7 @@ export const getProducts = async (req: Request, res: Response): Promise<void> =>
             totalPages: result.totalPages,
         });
     } catch (error: unknown) {
+        logger.error('Product: Get products error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get products', 500);
     }
 };
@@ -107,8 +121,20 @@ export const getProductById = async (req: Request, res: Response): Promise<void>
             return;
         }
 
-        sendSuccess(res, { id: doc.id, ...doc.data() }, 'Product retrieved');
+        const productData = doc.data() as Product;
+        const product = {
+            ...productData,
+            id: doc.id,
+            weightOptions: normalizeProductWeightOptions({
+                categoryId: productData.categoryId,
+                basePrice: productData.basePrice,
+                weightOptions: productData.weightOptions,
+            }),
+        };
+
+        sendSuccess(res, product, 'Product retrieved');
     } catch (error: unknown) {
+        logger.error('Product: Get product by ID error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get product', 500);
     }
 };
@@ -130,7 +156,18 @@ export const searchProducts = async (req: Request, res: Response): Promise<void>
             .where('isActive', '==', true)
             .get();
 
-        let products = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Product[];
+        let products = snapshot.docs.map((doc) => {
+            const data = doc.data() as Product;
+            return {
+                ...data,
+                id: doc.id,
+                weightOptions: normalizeProductWeightOptions({
+                    categoryId: data.categoryId,
+                    basePrice: data.basePrice,
+                    weightOptions: data.weightOptions,
+                }),
+            };
+        }) as Product[];
 
         products = products.filter(p =>
             p.name_en.toLowerCase().includes(searchQuery) ||
@@ -142,6 +179,7 @@ export const searchProducts = async (req: Request, res: Response): Promise<void>
 
         sendSuccess(res, products, `Found ${products.length} products`);
     } catch (error: unknown) {
+        logger.error('Product: Search products error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Search failed', 500);
     }
 };
@@ -165,11 +203,18 @@ export const createProduct = async (req: Request, res: Response): Promise<void> 
 
         const id = generateId();
         const timestamp = now();
+        const basePrice = productData.basePrice || 0;
+        const normalizedWeightOptions = normalizeProductWeightOptions({
+            categoryId: productData.categoryId,
+            basePrice,
+            weightOptions: productData.weightOptions,
+        });
 
         const product: Product = {
             id,
             ...productData,
-            basePrice: productData.basePrice || 0,
+            basePrice,
+            weightOptions: normalizedWeightOptions,
             stock: productData.stock || 0,
             badges: productData.badges || [],
             images: productData.images || [],
@@ -182,6 +227,7 @@ export const createProduct = async (req: Request, res: Response): Promise<void> 
         await db.collection(COLLECTIONS.PRODUCTS).doc(id).set(product);
         sendSuccess(res, product, 'Product created', 201);
     } catch (error: unknown) {
+        logger.error('Product: Create product error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to create product', 500);
     }
 };
@@ -219,6 +265,7 @@ export const uploadProductImage = async (req: Request, res: Response): Promise<v
             path: uploadResult.path,
         }, 'Image uploaded successfully');
     } catch (error: unknown) {
+        logger.error('Product: Upload product image error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to upload product image', 500);
     }
 };
@@ -249,9 +296,10 @@ export const updateProduct = async (req: Request, res: Response): Promise<void> 
             sendError(res, 'No valid fields to update', 400);
             return;
         }
+        const existing = doc.data() as Product;
+
         // Rebuild search terms if name changed
         if (updates.name_en || updates.name_si) {
-            const existing = doc.data() as Product;
             const nextNameEn = typeof updates.name_en === 'string' ? updates.name_en : existing.name_en;
             const nextNameSi = typeof updates.name_si === 'string' ? updates.name_si : existing.name_si;
             const nextDescriptionEn = typeof updates.description_en === 'string'
@@ -264,11 +312,28 @@ export const updateProduct = async (req: Request, res: Response): Promise<void> 
             );
         }
 
+        const nextCategoryId = typeof updates.categoryId === 'string'
+            ? updates.categoryId
+            : existing.categoryId;
+        const nextBasePrice = typeof updates.basePrice === 'number'
+            ? updates.basePrice
+            : existing.basePrice;
+        const nextWeightOptions = updates.weightOptions !== undefined
+            ? updates.weightOptions
+            : existing.weightOptions;
+
+        updates.weightOptions = normalizeProductWeightOptions({
+            categoryId: nextCategoryId,
+            basePrice: nextBasePrice,
+            weightOptions: nextWeightOptions,
+        });
+
         await db.collection(COLLECTIONS.PRODUCTS).doc(id).update(updates);
         const updated = await db.collection(COLLECTIONS.PRODUCTS).doc(id).get();
 
         sendSuccess(res, { id: updated.id, ...updated.data() }, 'Product updated');
     } catch (error: unknown) {
+        logger.error('Product: Update product error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to update product', 500);
     }
 };
@@ -293,6 +358,7 @@ export const deleteProduct = async (req: Request, res: Response): Promise<void> 
 
         sendSuccess(res, null, 'Product deleted');
     } catch (error: unknown) {
+        logger.error('Product: Delete product error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to delete product', 500);
     }
 };
@@ -340,6 +406,7 @@ export const updateStock = async (req: Request, res: Response): Promise<void> =>
 
         sendSuccess(res, { id: updated.id, ...updated.data() }, 'Stock updated');
     } catch (error: unknown) {
+        logger.error('Product: Update stock/price error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to update stock', 500);
     }
 };

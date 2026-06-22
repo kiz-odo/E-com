@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Eye, X } from 'lucide-react';
+import { resolveProductImageUrl } from '@/app/lib/utils';
 
 interface RecentProduct {
     id: string;
@@ -100,7 +101,7 @@ export function RecentlyViewed() {
                             <div className="bg-muted rounded-lg overflow-hidden aspect-square mb-2">
                                 {product.imageUrl ? (
                                     <Image
-                                        src={product.imageUrl}
+                                        src={resolveProductImageUrl(product.imageUrl)}
                                         alt={product.name_en}
                                         width={144}
                                         height={144}

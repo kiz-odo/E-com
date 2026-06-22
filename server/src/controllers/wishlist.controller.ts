@@ -4,6 +4,7 @@ import { db } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import { sendSuccess, sendError } from '../utils/response';
 import { now } from '../utils/helpers';
+import logger from '../config/logger';
 
 /**
  * @description Get user wishlist
@@ -40,6 +41,7 @@ export const getWishlist = async (req: Request, res: Response): Promise<void> =>
 
         sendSuccess(res, { userId, products }, 'Wishlist retrieved');
     } catch (error) {
+        logger.error('Wishlist: Get wishlist error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get wishlist', 500);
     }
 };
@@ -78,6 +80,7 @@ export const addToWishlist = async (req: Request, res: Response): Promise<void> 
 
         sendSuccess(res, null, 'Added to wishlist', 201);
     } catch (error) {
+        logger.error('Wishlist: Add to wishlist error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to add to wishlist', 500);
     }
 };
@@ -103,6 +106,7 @@ export const removeFromWishlist = async (req: Request, res: Response): Promise<v
 
         sendSuccess(res, null, 'Removed from wishlist');
     } catch (error) {
+        logger.error('Wishlist: Remove from wishlist error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to remove from wishlist', 500);
     }
 };

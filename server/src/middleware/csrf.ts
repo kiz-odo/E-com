@@ -31,7 +31,10 @@ const {
 } = doubleCsrf({
     getSecret: () => effectiveCsrfSecret,
     getSessionIdentifier: (req) => {
-        // Use authenticated user UID or IP as session identifier
+        // Use authenticated user UID or IP as session identifier.
+        // For anonymous users behind proxies where req.ip is undefined, tokens
+        // are interchangeable — acceptable since CSRF primarily protects
+        // authenticated state-changing operations.
         return req.user?.uid || req.ip || 'anonymous';
     },
     cookieName: '__csrf',

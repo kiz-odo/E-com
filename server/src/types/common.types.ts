@@ -18,6 +18,7 @@ export interface PaginationInfo {
     limit: number;
     total: number;
     totalPages: number;
+    nextCursor?: string | null;
 }
 
 export interface QueryFilters {

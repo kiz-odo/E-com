@@ -8,12 +8,9 @@ import { ProductCard } from '@/components/product-card';
 import { SearchAutocomplete } from '@/components/search-autocomplete';
 import { LoadingSkeletons } from '@/components/loading-skeletons';
 import { EmptyStates } from '@/components/empty-states';
-import { useLanguage } from '@/app/context/LanguageContext';
-
 function SearchPageContent() {
   const searchParams = useSearchParams();
   const query = searchParams.get('q') || '';
-  const { t } = useLanguage();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
@@ -24,27 +21,29 @@ function SearchPageContent() {
   }, []);
 
   useEffect(() => {
+    const fetchResults = async () => {
+      setLoading(true);
+      try {
+        const res = await api.search.products(query);
+        setProducts(Array.isArray(res.data) ? res.data : []);
+      } catch (e) {
+        console.error(e);
+      } finally {
+        setLoading(false);
+      }
+    };
+
     if (query) {
-      const updated = [query, ...recentSearches.filter(q => q !== query)].slice(0, 5);
-      setRecentSearches(updated);
-      localStorage.setItem('recentSearches', JSON.stringify(updated));
+      setRecentSearches((prev) => {
+        const updated = [query, ...prev.filter(q => q !== query)].slice(0, 5);
+        localStorage.setItem('recentSearches', JSON.stringify(updated));
+        return updated;
+      });
       fetchResults();
     } else {
       setProducts([]);
     }
   }, [query]);
-
-  const fetchResults = async () => {
-    setLoading(true);
-    try {
-      const res = await api.search.products(query);
-      setProducts(Array.isArray(res.data) ? res.data : []);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-7xl">

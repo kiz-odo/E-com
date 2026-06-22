@@ -67,7 +67,9 @@ class InMemoryRedis implements RedisLike {
     }
 
     async keys(pattern: string): Promise<string[]> {
-        const regex = new RegExp('^' + pattern.replace(/\*/g, '.*') + '$');
+        // Escape regex special chars first, then convert glob * to .*  (prevents ReDoS)
+        const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+        const regex = new RegExp('^' + escaped.replace(/\*/g, '.*') + '$');
         const result: string[] = [];
         for (const [key, entry] of this.store) {
             if (entry.expiry && Date.now() > entry.expiry) {
@@ -110,6 +112,8 @@ async function createRedisClient(): Promise<RedisLike> {
 
     if (!redisUrl) {
         if (process.env.NODE_ENV === 'production') {
+            // Fail fast: the in-memory fallback is per-process and cleared on restart,
+            // which silently breaks token blacklist/revocation and cross-instance caching.
             throw new Error('REDIS_URL must be configured in production');
         }
         logger.info('Redis: Using in-memory fallback (set REDIS_URL for production)');
@@ -138,6 +142,8 @@ async function createRedisClient(): Promise<RedisLike> {
         return client as unknown as RedisLike;
     } catch (error: unknown) {
         if (process.env.NODE_ENV === 'production') {
+            // In production, a failed Redis connection must not silently degrade to the
+            // in-memory fallback — token revocation/blacklist depend on a shared, durable store.
             throw error;
         }
         logger.warn('Redis: Failed to connect, using in-memory fallback', {

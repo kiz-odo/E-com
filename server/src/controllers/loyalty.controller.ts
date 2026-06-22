@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import { db } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import { sendSuccess, sendError } from '../utils/response';
+import logger from '../config/logger';
 
 /**
  * @description Get loyalty points balance
@@ -32,6 +33,7 @@ export const getPoints = async (req: Request, res: Response): Promise<void> => {
             transactions,
         }, 'Loyalty points retrieved');
     } catch (error: unknown) {
+        logger.error('Loyalty: Get loyalty points error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get loyalty points', 500);
     }
 };
@@ -72,6 +74,7 @@ export const redeemPoints = async (req: Request, res: Response): Promise<void> =
             remainingPoints: currentPoints - points,
         }, 'Points redemption preview');
     } catch (error: unknown) {
+        logger.error('Loyalty: Preview redeem points error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to redeem points', 500);
     }
 };

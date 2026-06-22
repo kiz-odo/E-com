@@ -8,8 +8,10 @@ import { useCart } from '@/app/context/CartContext';
 import { useLanguage } from '@/app/context/LanguageContext';
 import { StructuredData } from '@/components/structured-data';
 import { Button } from '@/components/ui/button';
-import { formatPrice } from '@/app/lib/utils';
+import { formatPrice, getProductEmoji, resolveProductImageUrl } from '@/app/lib/utils';
+import { animateAddToCart } from '@/lib/cart-fly-animation';
 import Image from 'next/image';
+import { toast } from 'sonner';
 
 export default function ProductDetailPage() {
   const params = useParams<{ id?: string | string[] }>();
@@ -52,9 +54,13 @@ export default function ProductDetailPage() {
     }
   };
 
-  const handleAddToCart = () => {
+  const handleAddToCart = (e: React.MouseEvent<HTMLButtonElement>) => {
     if (product) {
-      addItem(product, quantity, selectedWeight);
+      animateAddToCart({
+        sourceElement: e.currentTarget,
+        itemGlyph: getProductEmoji(product.id),
+      });
+      addItem(product, quantity, selectedWeight ?? undefined);
     }
   };
 
@@ -64,10 +70,10 @@ export default function ProductDetailPage() {
     try {
       const res = await api.post('/wishlist', { productId: product.id });
       if (res.success === false) {
-        alert(res.message || 'Failed to add to wishlist');
+        toast.error(res.message || 'Failed to add to wishlist');
         return;
       }
-      alert('Added to wishlist');
+      toast.success('Added to wishlist');
     } catch (err) {
       console.warn('Failed to add to wishlist', err);
     }
@@ -85,11 +91,13 @@ export default function ProductDetailPage() {
       <StructuredData type="Product" />
       <div className="grid md:grid-cols-2 gap-8">
         <div className="relative aspect-square bg-muted rounded-xl overflow-hidden">
-          {product.images?.[0] ? (
-            <Image src={product.images[0]} alt={name} fill className="object-cover" />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-muted-foreground">No Image</div>
-          )}
+          <Image
+            src={resolveProductImageUrl(product.images?.[0])}
+            alt={name}
+            fill
+            sizes="(max-width: 768px) 100vw, 50vw"
+            className="object-cover"
+          />
         </div>
         
         <div className="space-y-6">

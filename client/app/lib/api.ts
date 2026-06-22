@@ -1,5 +1,16 @@
 import { auth } from './firebase';
 import { buildApiUrl } from './api-url';
+import type {
+  Product,
+  Category,
+  CartItem,
+  Order,
+  Notification,
+  Combo,
+  User,
+} from '@/app/types';
+
+// ─── Types ────────────────────────────────────────────────────────────
 
 type ApiResponse<T> = {
   success?: boolean;
@@ -7,6 +18,50 @@ type ApiResponse<T> = {
   data?: T;
   [key: string]: unknown;
 };
+
+interface ProductSearchFilters {
+  categoryId?: string;
+  type?: string;
+  page?: string | number;
+  limit?: string | number;
+  sort?: string;
+  [key: string]: string | number | undefined;
+}
+
+interface CreateOrderPayload {
+  items: { productId: string; quantity: number; weight?: string }[];
+  deliverySlot: { date: string; slot: 'morning' | 'afternoon' | 'evening' };
+  deliveryAddress: {
+    addressLine1?: string;
+    city?: string;
+    contactPhone?: string;
+    addressLine2?: string;
+    postalCode?: string;
+    lat?: number;
+    lng?: number;
+    [key: string]: unknown;
+  };
+  paymentMethod: 'cod' | 'bank_transfer' | 'online';
+  loyaltyPointsToUse?: number;
+  couponCode?: string;
+  notes?: string;
+}
+
+interface RegisterPayload {
+  email: string | null;
+  name: string | null;
+  phone: string;
+  password?: string;
+}
+
+interface CreateReviewPayload {
+  productId: string;
+  orderId?: string;
+  rating: number;
+  comment?: string;
+}
+
+// ─── Internal State ───────────────────────────────────────────────────
 
 let csrfToken: string | null = null;
 let authToken: string | null = null;
@@ -59,18 +114,30 @@ async function extractErrorMessage(response: Response): Promise<string> {
   return errorMessage;
 }
 
+// ─── Core Fetch ───────────────────────────────────────────────────────
+// All methods throw on error — callers must handle exceptions.
+
 async function fetchWithAuth(
   endpoint: string,
   options: RequestInit = {},
   csrfRetried = false,
 ) {
   const headers = new Headers(options.headers || {});
+  let sentAuthorizationHeader = false;
   
   if (authToken) {
     headers.set('Authorization', `Bearer ${authToken}`);
+    sentAuthorizationHeader = true;
   } else if (auth.currentUser) {
-    const token = await auth.currentUser.getIdToken();
-    headers.set('Authorization', `Bearer ${token}`);
+    try {
+      const token = await auth.currentUser.getIdToken();
+      authToken = token;
+      headers.set('Authorization', `Bearer ${token}`);
+      sentAuthorizationHeader = true;
+    } catch {
+      // Allow request to proceed without auth header when token refresh fails.
+      // Callers using safe wrappers will receive a structured failure response.
+    }
   }
 
   const method = options.method?.toUpperCase() || 'GET';
@@ -103,9 +170,12 @@ async function fetchWithAuth(
     : (typeof response.status === 'number' ? response.status < 400 : true);
 
   if (response.status === 401) {
-    await auth.signOut();
-    if (typeof window !== 'undefined') {
-      window.location.href = '/login';
+    if (sentAuthorizationHeader) {
+      authToken = null;
+      await auth.signOut();
+      if (typeof window !== 'undefined') {
+        window.location.href = '/login';
+      }
     }
     throw new Error('Unauthorized');
   }
@@ -130,6 +200,14 @@ async function fetchWithAuth(
     return null;
   }
 }
+
+// ─── Safe Wrappers ────────────────────────────────────────────────────
+// These wrappers catch errors and return { success, message } objects
+// so callers that use api.get/post/put/delete never see exceptions.
+// Direct fetchWithAuth callers (cart.add, orders.create, etc.) DO throw.
+// This is intentional: safe wrappers are for read-heavy UI code that
+// degrades gracefully; direct calls are for mutation flows where errors
+// must be surfaced to the user.
 
 export const api = {
   ensureCsrfToken,
@@ -188,25 +266,31 @@ export const api = {
       }
     })(),
   products: {
-    getAll: (params?: any /* eslint-disable-line @typescript-eslint/no-explicit-any */) => {
-      const query = params ? new URLSearchParams(params).toString() : '';
-      return fetchWithAuth(`/products${query ? `?${query}` : ''}`);
+    getAll: (params?: ProductSearchFilters) => {
+      const query = params ? new URLSearchParams(
+        Object.fromEntries(
+          Object.entries(params)
+            .filter(([, v]) => v !== undefined)
+            .map(([k, v]) => [k, String(v)])
+        )
+      ).toString() : '';
+      return api.get<Product[]>(`/products${query ? `?${query}` : ''}`);
     },
-    getById: (id: string) => fetchWithAuth(`/products/${id}`)
+    getById: (id: string) => api.get<Product>(`/products/${id}`),
   },
   categories: {
-    getAll: () => fetchWithAuth('/categories')
+    getAll: () => api.get<Category[]>('/categories')
   },
   cart: {
-    get: () => fetchWithAuth('/cart'),
+    get: () => api.get<{ items: CartItem[] }>('/cart'),
     add: (item: { productId: string; quantity: number; weight?: string }) =>
       fetchWithAuth('/cart/add', {
         method: 'POST',
-        body: JSON.stringify({ ...item, weight: item.weight || 'default' }),
+        body: JSON.stringify({ ...item, weight: item.weight || '1kg' }),
       }),
-    remove: (productId: string, weight: string = 'default') =>
+    remove: (productId: string, weight: string = '1kg') =>
       fetchWithAuth(`/cart/remove/${productId}/${encodeURIComponent(weight)}`, { method: 'DELETE' }),
-    update: (productId: string, quantity: number, weight: string = 'default') =>
+    update: (productId: string, quantity: number, weight: string = '1kg') =>
       fetchWithAuth('/cart/update', {
         method: 'PUT',
         body: JSON.stringify({ productId, quantity, weight }),
@@ -214,17 +298,17 @@ export const api = {
     clear: () => fetchWithAuth('/cart/clear', { method: 'DELETE' }),
   },
   orders: {
-    create: (data: any /* eslint-disable-line @typescript-eslint/no-explicit-any */) => fetchWithAuth('/orders', { method: 'POST', body: JSON.stringify(data) }),
-    getHistory: () => fetchWithAuth('/orders/history'),
-    getAllAdmin: () => fetchWithAuth('/orders/all'),
+    create: (data: CreateOrderPayload) => fetchWithAuth('/orders', { method: 'POST', body: JSON.stringify(data) }),
+    getHistory: () => api.get<Order[]>('/orders/history'),
+    getAllAdmin: () => api.get<Order[]>('/orders/all'),
     // Backward-compatible alias for existing callers.
-    getAll: () => fetchWithAuth('/orders/history'),
-    getById: (id: string) => fetchWithAuth(`/orders/${id}`)
+    getAll: () => api.get<Order[]>('/orders/history'),
+    getById: (id: string) => api.get<Order>(`/orders/${id}`)
   },
   auth: {
-    register: (data: any /* eslint-disable-line @typescript-eslint/no-explicit-any */) => fetchWithAuth('/auth/register', { method: 'POST', body: JSON.stringify(data) }),
-    getProfile: () => fetchWithAuth('/auth/profile'),
-    updateProfile: (data: any /* eslint-disable-line @typescript-eslint/no-explicit-any */) => fetchWithAuth('/auth/profile', { method: 'PUT', body: JSON.stringify(data) }),
+    register: (data: RegisterPayload) => fetchWithAuth('/auth/register', { method: 'POST', body: JSON.stringify(data) }),
+    getProfile: () => api.get<Partial<User>>('/auth/profile'),
+    updateProfile: (data: Partial<User>) => fetchWithAuth('/auth/profile', { method: 'PUT', body: JSON.stringify(data) }),
     logout: () => fetchWithAuth('/auth/logout', { method: 'POST' })
   },
   payments: {
@@ -246,9 +330,13 @@ export const api = {
     remove: (productId: string) => fetchWithAuth(`/wishlist/${productId}`, { method: 'DELETE' })
   },
   notifications: {
-    getAll: () => fetchWithAuth('/notifications'),
+    getAll: () => api.get<Notification[]>('/notifications'),
     markRead: (id: string) => fetchWithAuth(`/notifications/${id}/read`, { method: 'PUT' }),
     markAllRead: () => fetchWithAuth('/notifications/read-all', { method: 'PUT' })
+  },
+  combos: {
+    getAll: () => api.get<Combo[]>('/combos'),
+    getById: (id: string) => fetchWithAuth(`/combos/${id}`),
   },
   coupons: {
     validate: (code: string, orderAmount: number) =>
@@ -273,11 +361,14 @@ export const api = {
   },
   reviews: {
     getByProduct: (productId: string) => fetchWithAuth(`/reviews/product/${productId}`),
-    create: (data: any /* eslint-disable-line @typescript-eslint/no-explicit-any */) => fetchWithAuth('/reviews', { method: 'POST', body: JSON.stringify(data) })
+    create: (data: CreateReviewPayload) => fetchWithAuth('/reviews', { method: 'POST', body: JSON.stringify(data) })
   },
   search: {
-    products: (query: string, filters?: any /* eslint-disable-line @typescript-eslint/no-explicit-any */) => {
-      const q = new URLSearchParams(filters ? { q: query, ...filters } : { q: query }).toString();
+    products: (query: string, filters?: ProductSearchFilters) => {
+      const filterEntries = filters
+        ? Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== undefined)) as Record<string, string>
+        : {};
+      const q = new URLSearchParams({ q: query, ...filterEntries }).toString();
       return fetchWithAuth(`/search/products?${q}`);
     }
   }

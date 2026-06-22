@@ -5,6 +5,7 @@ import { COLLECTIONS, ORDER_STATUS_FLOW } from '../config/constants';
 import { sendSuccess, sendError } from '../utils/response';
 import { now } from '../utils/helpers';
 import type { Order } from '../types';
+import logger from '../config/logger';
 
 /**
  * @description Get deliveries assigned to driver (with ownership check)
@@ -34,6 +35,7 @@ export const getMyDeliveries = async (req: Request, res: Response): Promise<void
 
         sendSuccess(res, deliveries, 'Deliveries retrieved');
     } catch (error: unknown) {
+        logger.error('Driver: Get deliveries error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get deliveries', 500);
     }
 };
@@ -89,6 +91,7 @@ export const updateDeliveryStatus = async (req: Request, res: Response): Promise
 
         sendSuccess(res, updated.data(), 'Delivery status updated');
     } catch (error: unknown) {
+        logger.error('Driver: Update delivery status error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to update delivery status', 500);
     }
 };
@@ -142,6 +145,7 @@ export const getTodayRoute = async (req: Request, res: Response): Promise<void> 
             route,
         }, 'Today\'s route retrieved');
     } catch (error: unknown) {
+        logger.error('Driver: Get route error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get route', 500);
     }
 };

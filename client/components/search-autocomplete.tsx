@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Search, X, Clock, TrendingUp } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { api as apiClient } from '@/app/lib/api';
+import { resolveProductImageUrl } from '@/app/lib/utils';
 
 interface SearchResult {
     id: string;
@@ -195,7 +196,7 @@ export function SearchAutocomplete() {
                                 >
                                     {product.imageUrl && (
                                         <Image
-                                            src={product.imageUrl}
+                                            src={resolveProductImageUrl(product.imageUrl)}
                                             alt={product.name_en}
                                             className="w-8 h-8 rounded object-cover"
                                             width={32}

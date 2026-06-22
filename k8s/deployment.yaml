@@ -16,6 +16,8 @@ spec:
     spec:
       containers:
         - name: veggie-api
+          # IMPORTANT: CI/CD pipeline replaces :latest with immutable SHA-based
+          # tag at deploy time. See .github/workflows/ci.yml docker job.
           image: ghcr.io/veggie-ecom/server:latest
           ports:
             - containerPort: 5000
@@ -116,6 +118,7 @@ spec:
     spec:
       containers:
         - name: veggie-client
+          # IMPORTANT: CI/CD replaces :latest with SHA tag — see server comment.
           image: ghcr.io/veggie-ecom/client:latest
           ports:
             - containerPort: 3000

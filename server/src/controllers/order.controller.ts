@@ -9,8 +9,11 @@ import {
 } from '../config/constants';
 import { sendSuccess, sendError } from '../utils/response';
 import { generateId, now, calculateLoyaltyPoints } from '../utils/helpers';
+import { AppError } from '../middleware/errorHandler';
 import type { OrderItem, WeightOption } from '../types';
+import { normalizeProductWeightOptions } from '../utils/productWeights';
 import { getDeliveryConfigHelper } from './delivery.controller';
+import logger from '../config/logger';
 
 /**
  * @description Create a new order
@@ -89,27 +92,35 @@ export const createOrder = async (req: Request, res: Response): Promise<void> =>
 
             for (const item of items) {
                 if (!item.productId || !item.quantity || item.quantity <= 0) {
-                    throw new Error(`Invalid item: productId and positive quantity are required`);
+                    throw new AppError(`Invalid item: productId and positive quantity are required`, 400);
                 }
 
                 const productRef = db.collection(COLLECTIONS.PRODUCTS).doc(item.productId);
                 const productDoc = await transaction.get(productRef);
 
                 if (!productDoc.exists) {
-                    throw new Error(`Product ${item.productId} not found`);
+                    throw new AppError(`Product ${item.productId} not found`, 404);
                 }
 
                 const product = productDoc.data()!;
 
                 if (!product.isActive) {
-                    throw new Error(`Product "${product.name_en}" is no longer available`);
+                    throw new AppError(`Product "${product.name_en}" is no longer available`, 404);
                 }
 
                 if (product.stock < item.quantity) {
-                    throw new Error(`Insufficient stock for "${product.name_en}". Available: ${product.stock}, Requested: ${item.quantity}`);
+                    throw new AppError(`Insufficient stock for "${product.name_en}". Available: ${product.stock}, Requested: ${item.quantity}`, 400);
                 }
 
-                const weightOption = product.weightOptions?.find((w: WeightOption) => w.weight === item.weight);
+                // Use the same normalized weight options the storefront displays, so the
+                // price charged always matches the price the customer saw (synthesized
+                // standard sub-kg prices included for products that don't store them).
+                const normalizedWeightOptions = normalizeProductWeightOptions({
+                    categoryId: product.categoryId,
+                    basePrice: product.basePrice,
+                    weightOptions: product.weightOptions,
+                });
+                const weightOption = normalizedWeightOptions.find((w: WeightOption) => w.weight === item.weight);
                 const unitPrice = weightOption ? weightOption.price : product.basePrice;
                 const totalPrice = unitPrice * item.quantity;
 
@@ -118,7 +129,7 @@ export const createOrder = async (req: Request, res: Response): Promise<void> =>
                     productName_en: product.name_en,
                     productName_si: product.name_si,
                     quantity: item.quantity,
-                    weight: item.weight || 'default',
+                    weight: item.weight || '1kg',
                     unitPrice,
                     totalPrice,
                     image: product.images?.[0] || '',
@@ -130,7 +141,7 @@ export const createOrder = async (req: Request, res: Response): Promise<void> =>
 
             // 3. Validate minimum order
             if (subtotal < MIN_ORDER_AMOUNT) {
-                throw new Error(`Minimum order amount is Rs. ${MIN_ORDER_AMOUNT}. Current: Rs. ${subtotal}`);
+                throw new AppError(`Minimum order amount is Rs. ${MIN_ORDER_AMOUNT}. Current: Rs. ${subtotal}`, 400);
             }
 
             // 4. Calculate loyalty discount
@@ -149,7 +160,14 @@ export const createOrder = async (req: Request, res: Response): Promise<void> =>
             let couponUsedCount = 0;
 
             if (couponCode && typeof couponCode === 'string') {
-                // Step 1: Look up coupon by code OUTSIDE transaction (query not guaranteed atomic)
+                // KNOWN TRADE-OFF: Firestore transactions cannot execute queries —
+                // only document reads by reference. So the coupon lookup by `code`
+                // runs OUTSIDE the transaction. Between this lookup and the
+                // transactional re-read (below), the coupon could theoretically be
+                // deactivated or deleted, creating a brief race window. The re-read
+                // inside the transaction (couponDocRef.get()) catches stale state
+                // before any write occurs, making this an accepted architectural
+                // trade-off for Firestore's consistency model.
                 const couponLookup = await db.collection(COLLECTIONS.COUPONS)
                     .where('code', '==', couponCode.toUpperCase())
                     .where('isActive', '==', true)
@@ -282,12 +300,9 @@ export const createOrder = async (req: Request, res: Response): Promise<void> =>
 
         sendSuccess(res, order, 'Order placed successfully', 201);
     } catch (error: unknown) {
+        logger.error('Order: Create order error', { error: error instanceof Error ? error.message : 'Unknown error' });
         const message = (error instanceof Error ? error.message : 'Unknown error') || 'Failed to create order';
-        const statusCode = message.includes('not found') || message.includes('no longer available')
-            ? 404
-            : message.includes('Insufficient stock') || message.includes('Minimum order')
-                ? 400
-                : 500;
+        const statusCode = error instanceof AppError ? error.statusCode : 500;
         sendError(res, message, statusCode);
     }
 };
@@ -318,6 +333,7 @@ export const getOrderById = async (req: Request, res: Response): Promise<void> =
 
         sendSuccess(res, orderData, 'Order retrieved');
     } catch (error: unknown) {
+        logger.error('Order: Get order by ID error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get order', 500);
     }
 };
@@ -354,21 +370,26 @@ export const getOrderHistory = async (req: Request, res: Response): Promise<void
                 query = query.startAfter(lastDoc);
             }
         } else if (pageNum > 1) {
-            const offset = (pageNum - 1) * limitNum;
-            query = query.offset(offset);
+            // Page-number navigation without a cursor: offset so ?page=N returns the Nth page.
+            query = query.offset((pageNum - 1) * limitNum);
         }
 
         const snapshot = await query.limit(limitNum).get();
 
         const orders = snapshot.docs.map(doc => doc.data());
+        const nextCursor = snapshot.docs.length === limitNum
+            ? snapshot.docs[snapshot.docs.length - 1].id
+            : null;
 
         sendSuccess(res, orders, 'Order history retrieved', 200, {
             page: pageNum,
             limit: limitNum,
             total,
             totalPages: Math.ceil(total / limitNum),
+            nextCursor,
         });
     } catch (error: unknown) {
+        logger.error('Order: Get my orders history error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get order history', 500);
     }
 };
@@ -391,7 +412,7 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<vo
             const doc = await transaction.get(orderRef);
 
             if (!doc.exists) {
-                throw new Error('Order not found');
+                throw new AppError('Order not found', 404);
             }
 
             const orderData = doc.data()!;
@@ -400,7 +421,7 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<vo
             // Validate status transition
             const allowedNext = ORDER_STATUS_FLOW[currentStatus];
             if (!allowedNext || !allowedNext.includes(status)) {
-                throw new Error(`Cannot transition from "${currentStatus}" to "${status}". Allowed: ${allowedNext?.join(', ') || 'none'}`);
+                throw new AppError(`Cannot transition from "${currentStatus}" to "${status}". Allowed: ${allowedNext?.join(', ') || 'none'}`, 400);
             }
 
             const updates: admin.firestore.UpdateData<admin.firestore.DocumentData> = {
@@ -423,10 +444,9 @@ export const updateOrderStatus = async (req: Request, res: Response): Promise<vo
 
         sendSuccess(res, updatedOrder, 'Order status updated');
     } catch (error: unknown) {
+        logger.error('Order: Update order status error', { error: error instanceof Error ? error.message : 'Unknown error' });
         const message = (error instanceof Error ? error.message : 'Unknown error') || 'Failed to update order status';
-        const statusCode = message.includes('not found') ? 404
-            : message.includes('Cannot transition') ? 400
-            : 500;
+        const statusCode = error instanceof AppError ? error.statusCode : 500;
         sendError(res, message, statusCode);
     }
 };
@@ -457,21 +477,26 @@ export const getAllOrders = async (req: Request, res: Response): Promise<void> =
                 query = query.startAfter(lastDoc);
             }
         } else if (pageNum > 1) {
-            const offset = (pageNum - 1) * limitNum;
-            query = query.offset(offset);
+            // Page-number navigation without a cursor: offset so ?page=N returns the Nth page.
+            query = query.offset((pageNum - 1) * limitNum);
         }
 
         const snapshot = await query.limit(limitNum).get();
 
         const orders = snapshot.docs.map(doc => doc.data());
+        const nextCursor = snapshot.docs.length === limitNum
+            ? snapshot.docs[snapshot.docs.length - 1].id
+            : null;
 
         sendSuccess(res, orders, 'All orders retrieved', 200, {
             page: pageNum,
             limit: limitNum,
             total,
             totalPages: Math.ceil(total / limitNum),
+            nextCursor,
         });
     } catch (error: unknown) {
+        logger.error('Order: Get all orders error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get orders', 500);
     }
 };
@@ -513,13 +538,13 @@ export const cancelOrder = async (req: Request, res: Response): Promise<void> =>
             // Re-read order inside transaction for consistency
             const orderRef = db.collection(COLLECTIONS.ORDERS).doc(id);
             const orderDocInTx = await transaction.get(orderRef);
-            if (!orderDocInTx.exists) throw new Error('Order not found');
+            if (!orderDocInTx.exists) throw new AppError('Order not found', 404);
             const order = orderDocInTx.data()!;
 
             // Re-validate status inside transaction
             const allowedInTx = ORDER_STATUS_FLOW[order.status];
             if (!allowedInTx || !allowedInTx.includes('cancelled')) {
-                throw new Error(`Cannot cancel order in "${order.status}" status`);
+                throw new AppError(`Cannot cancel order in "${order.status}" status`, 400);
             }
 
             // 1. Restore product stock
@@ -580,6 +605,13 @@ export const cancelOrder = async (req: Request, res: Response): Promise<void> =>
 
         sendSuccess(res, null, 'Order cancelled. Stock restored and loyalty points refunded.');
     } catch (error: unknown) {
+        logger.error('Order: Cancel order error', { error: error instanceof Error ? error.message : 'Unknown error' });
+        // Only surface our own validation/business messages (AppError). Any other error is
+        // unexpected (Firestore, bugs, etc.) and must not leak internal details to the client.
+        if (error instanceof AppError) {
+            sendError(res, error.message, error.statusCode);
+            return;
+        }
         sendError(res, 'Failed to cancel order', 500);
     }
 };

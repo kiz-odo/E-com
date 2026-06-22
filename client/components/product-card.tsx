@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils"
 import { useLanguage } from "@/app/context/LanguageContext"
 import { useCart } from "@/app/context/CartContext"
 import { getProductEmoji, formatPrice } from "@/app/lib/utils"
+import { animateAddToCart } from "@/lib/cart-fly-animation"
 import type { Product } from "@/app/types"
 
 // ── Badge configuration with bilingual labels and styling ────────────
@@ -87,6 +88,11 @@ function ProductCard({ product, className }: ProductCardProps) {
     e.preventDefault()
     e.stopPropagation()
     if (isOutOfStock || justAdded) return
+
+    animateAddToCart({
+      sourceElement: e.currentTarget as HTMLElement,
+      itemGlyph: emoji,
+    })
 
     addItem(product, quantity, { weight: selectedWeight })
     setJustAdded(true)

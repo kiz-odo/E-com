@@ -4,6 +4,7 @@ import { db } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import { sendSuccess, sendError } from '../utils/response';
 import { generateId, now } from '../utils/helpers';
+import logger from '../config/logger';
 
 // Fields allowed in recipe updates (whitelist approach)
 const ALLOWED_RECIPE_FIELDS = ['title_en', 'title_si', 'ingredients', 'steps_en', 'steps_si', 'image', 'relatedProducts', 'cookingTime', 'servings'];
@@ -11,7 +12,7 @@ const ALLOWED_RECIPE_FIELDS = ['title_en', 'title_si', 'ingredients', 'steps_en'
 /**
  * @description Get all recipes
  */
-export const getRecipes = async (req: Request, res: Response): Promise<void> => {
+export const getRecipes = async (_req: Request, res: Response): Promise<void> => {
     try {
         const snapshot = await db.collection(COLLECTIONS.RECIPES)
             .where('isActive', '!=', false)
@@ -19,6 +20,7 @@ export const getRecipes = async (req: Request, res: Response): Promise<void> => 
         const recipes = snapshot.docs.map((doc: admin.firestore.QueryDocumentSnapshot) => ({ id: doc.id, ...doc.data() }));
         sendSuccess(res, recipes, 'Recipes retrieved');
     } catch (error) {
+        logger.error('Recipe: Get recipes error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get recipes', 500);
     }
 };
@@ -38,6 +40,7 @@ export const getRecipeById = async (req: Request, res: Response): Promise<void> 
 
         sendSuccess(res, { id: doc.id, ...doc.data() }, 'Recipe retrieved');
     } catch (error) {
+        logger.error('Recipe: Get recipe by ID error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get recipe', 500);
     }
 };
@@ -63,6 +66,7 @@ export const getRecipesByProduct = async (req: Request, res: Response): Promise<
 
         sendSuccess(res, recipes, `Found ${recipes.length} recipes for this product`);
     } catch (error) {
+        logger.error('Recipe: Get recipes by product error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to get recipes', 500);
     }
 };
@@ -94,6 +98,7 @@ export const createRecipe = async (req: Request, res: Response): Promise<void> =
         await db.collection(COLLECTIONS.RECIPES).doc(id).set(recipe);
         sendSuccess(res, recipe, 'Recipe created', 201);
     } catch (error) {
+        logger.error('Recipe: Create recipe error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to create recipe', 500);
     }
 };
@@ -130,6 +135,7 @@ export const updateRecipe = async (req: Request, res: Response): Promise<void> =
 
         sendSuccess(res, { id: updated.id, ...updated.data() }, 'Recipe updated');
     } catch (error) {
+        logger.error('Recipe: Update recipe error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to update recipe', 500);
     }
 };
@@ -154,6 +160,7 @@ export const deleteRecipe = async (req: Request, res: Response): Promise<void> =
         });
         sendSuccess(res, null, 'Recipe deleted');
     } catch (error) {
+        logger.error('Recipe: Delete recipe error', { error: error instanceof Error ? error.message : 'Unknown error' });
         sendError(res, 'Failed to delete recipe', 500);
     }
 };

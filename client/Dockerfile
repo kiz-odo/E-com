@@ -7,6 +7,11 @@ COPY package.json package-lock.json* ./
 RUN npm ci
 
 COPY . .
+# Rewrites in next.config.ts are resolved at build time — set backend URL for the builder.
+ARG API_PROXY_TARGET=http://localhost:5000/api
+ARG NEXT_PUBLIC_API_URL=http://localhost:5000/api
+ENV API_PROXY_TARGET=$API_PROXY_TARGET
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 RUN npm run build
 
 # ── Stage 2: Production ────────────────────────────────────────

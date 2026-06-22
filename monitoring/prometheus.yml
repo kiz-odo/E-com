@@ -8,9 +8,12 @@ scrape_configs:
       - targets: ['server:5000']
     metrics_path: '/metrics'
     scrape_interval: 10s
-    # Authentication: must match METRICS_SECRET env var on the server
-    headers:
-      x-metrics-key: '${METRICS_SECRET}'
+    # Authentication: reads the METRICS_SECRET from a Docker/K8s secret mount.
+    # Prometheus does NOT support env var interpolation in config files.
+    # Mount the secret to /run/secrets/metrics_secret via docker-compose or K8s.
+    authorization:
+      type: Bearer
+      credentials_file: /run/secrets/metrics_secret
 
   - job_name: 'redis'
     static_configs:

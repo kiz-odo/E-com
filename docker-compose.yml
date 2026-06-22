@@ -14,11 +14,11 @@ services:
     container_name: veggie-redis
     ports:
       - "6379:6379"
-    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru --requirepass ${REDIS_PASSWORD:-veggie_redis_s3cret}
     volumes:
       - redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-veggie_redis_s3cret}", "--no-auth-warning", "ping"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -44,7 +44,7 @@ services:
       - PORT=5000
       - ENABLE_ONLINE_PAYMENTS=false
       - CORS_ORIGINS=http://localhost:3000,http://localhost:5173,http://admin.localhost:3000
-      - REDIS_URL=redis://redis:6379
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-veggie_redis_s3cret}@redis:6379
     env_file:
       - ./server/.env
     depends_on:
@@ -77,6 +77,9 @@ services:
     build:
       context: ./client
       dockerfile: Dockerfile
+      args:
+        API_PROXY_TARGET: http://server:5000/api
+        NEXT_PUBLIC_API_URL: http://server:5000/api
     container_name: veggie-client
     ports:
       - "3000:3000"
@@ -139,6 +142,8 @@ services:
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
+      # Mount metrics secret for API auth (see prometheus.yml credentials_file)
+      - ./secrets/metrics_secret:/run/secrets/metrics_secret:ro
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.retention.time=30d'
@@ -155,7 +160,7 @@ services:
     ports:
       - "3001:3000"
     environment:
-      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-ChangeMe!P@ss2026}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD}
       - GF_USERS_ALLOW_SIGN_UP=false
     volumes:
       - grafana-data:/var/lib/grafana

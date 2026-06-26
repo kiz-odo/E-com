@@ -1,0 +1,23 @@
+{
+  "comment": "Composite indexes required by the product search index (search.controller.ts). The search uses array-contains-any on `searchTerms` combined with equality filters, which Firestore cannot serve from single-field indexes. Deploy with `firebase deploy --only firestore:indexes`, or follow the auto-generated console link Firestore returns on the first query.",
+  "indexes": [
+    {
+      "collectionGroup": "products",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "isActive", "order": "ASCENDING" },
+        { "fieldPath": "searchTerms", "arrayConfig": "CONTAINS" }
+      ]
+    },
+    {
+      "collectionGroup": "products",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "isActive", "order": "ASCENDING" },
+        { "fieldPath": "categoryId", "order": "ASCENDING" },
+        { "fieldPath": "searchTerms", "arrayConfig": "CONTAINS" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}

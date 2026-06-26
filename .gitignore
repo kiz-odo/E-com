@@ -9,6 +9,10 @@ node_modules/
 .env.staging
 .env*.local
 
+# ─── Runtime secrets (docker secrets, etc.) ───────────────────
+secrets/*
+!secrets/.gitkeep
+
 # ─── Build Output ──────────────────────────────────────────────
 dist/
 build/

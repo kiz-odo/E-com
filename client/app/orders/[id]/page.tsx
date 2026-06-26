@@ -2,13 +2,19 @@
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { ArrowLeft, Check, Loader2, XCircle } from 'lucide-react';
+import { ArrowLeft, Check, Loader2, MapPin, XCircle } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
-import { Order, OrderStatus } from '@/app/types';
+import { Order, OrderStatus, OrderTracking } from '@/app/types';
+
+const LiveTrackingMap = dynamic(
+    () => import('@/components/live-tracking-map').then((m) => m.LiveTrackingMap),
+    { ssr: false, loading: () => <div className="h-[320px] w-full animate-pulse rounded-lg bg-muted" /> }
+);
 import { useLanguage } from '@/app/context/LanguageContext';
 import api from '@/app/lib/api';
 import { formatPrice, getProductEmoji } from '@/app/lib/utils';
@@ -59,6 +65,7 @@ export default function OrderDetailPage() {
     const id = params.id as string;
     const [order, setOrder] = useState<Order | null>(null);
     const [loading, setLoading] = useState(true);
+    const [tracking, setTracking] = useState<OrderTracking | null>(null);
 
     useEffect(() => {
         api.get<Order>(`/orders/${id}`)
@@ -93,6 +100,27 @@ export default function OrderDetailPage() {
             eventSource.close();
         };
     }, [id]);
+
+    // Poll live tracking while the order is out for delivery.
+    useEffect(() => {
+        if (!id || order?.status !== 'out_for_delivery') {
+            setTracking(null);
+            return;
+        }
+
+        let active = true;
+        const fetchTracking = async () => {
+            const res = await api.orders.getTracking(id);
+            if (active && res?.data) setTracking(res.data as OrderTracking);
+        };
+
+        fetchTracking();
+        const interval = setInterval(fetchTracking, 15000); // refresh every 15s
+        return () => {
+            active = false;
+            clearInterval(interval);
+        };
+    }, [id, order?.status]);
 
     if (loading) {
         return (
@@ -188,6 +216,39 @@ export default function OrderDetailPage() {
                                 );
                             })}
                         </div>
+                    </CardContent>
+                </Card>
+            )}
+
+            {/* Live delivery tracking */}
+            {order.status === 'out_for_delivery' && (
+                <Card className="mb-6">
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2">
+                            <MapPin className="h-5 w-5 text-green-600" />
+                            {t('Live Tracking', 'සජීවී ලුහුබැඳීම')}
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        {tracking?.driverLocation ? (
+                            <>
+                                <LiveTrackingMap
+                                    driver={tracking.driverLocation}
+                                    destination={tracking.destination}
+                                />
+                                <p className="mt-3 text-xs text-muted-foreground">
+                                    {t('Driver location updated at', 'රියදුරුගේ ස්ථානය යාවත්කාලීන කළේ')}{' '}
+                                    {new Date(tracking.driverLocation.updatedAt).toLocaleTimeString()}
+                                </p>
+                            </>
+                        ) : (
+                            <p className="text-sm text-muted-foreground">
+                                {t(
+                                    'Your driver is on the way. Live location will appear here shortly.',
+                                    'ඔබේ රියදුරු පැමිණෙමින් සිටී. සජීවී ස්ථානය ඉක්මනින් මෙහි දිස්වනු ඇත.'
+                                )}
+                            </p>
+                        )}
                     </CardContent>
                 </Card>
             )}

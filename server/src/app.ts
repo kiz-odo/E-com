@@ -10,6 +10,10 @@ import swaggerUi from 'swagger-ui-express';
 // Load environment variables
 dotenv.config();
 
+// Initialise error monitoring as early as possible (no-op without SENTRY_DSN)
+import { initMonitoring } from './config/monitoring';
+initMonitoring();
+
 import { swaggerSpec } from './config/swagger';
 import { apiLimiter } from './middleware/rateLimiter';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler';

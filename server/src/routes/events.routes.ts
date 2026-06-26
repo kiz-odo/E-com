@@ -1,8 +1,10 @@
 import { Router } from 'express';
 import { authenticate } from '../middleware/auth';
+import { telemetryLimiter } from '../middleware/rateLimiter';
 import { sseHandler, getConnectionStats } from '../services/sse.service';
 import { sendSuccess } from '../utils/response';
 import logger from '../config/logger';
+import { captureError } from '../config/monitoring';
 
 const router = Router();
 
@@ -81,8 +83,10 @@ router.get('/stats', authenticate, (req, res) => {
  *         description: Telemetry accepted
  *       400:
  *         description: Invalid telemetry payload
+ *       429:
+ *         description: Too many telemetry reports
  */
-router.post('/client-error', (req, res) => {
+router.post('/client-error', telemetryLimiter, (req, res) => {
     const body = (req.body && typeof req.body === 'object')
         ? req.body as Record<string, unknown>
         : {};
@@ -127,6 +131,10 @@ router.post('/client-error', (req, res) => {
         logger.warn('Client runtime warning telemetry', metadata);
     } else {
         logger.error('Client runtime error telemetry', metadata);
+        // Forward genuine client-side errors to Sentry when configured.
+        const clientError = new Error(`[client:${payload.source}] ${payload.message}`);
+        if (payload.stack) clientError.stack = payload.stack;
+        captureError(clientError, metadata);
     }
 
     sendSuccess(res, { received: true }, 'Client error telemetry received', 202);

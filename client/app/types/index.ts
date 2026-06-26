@@ -158,7 +158,24 @@ export interface Order extends TimestampFields {
     paymentMethod: 'cod' | 'bank_transfer' | 'online';
     paymentStatus: 'pending' | 'completed' | 'failed' | 'refunded';
     driverId?: string;
+    driverLocation?: DriverLocation;
     notes?: string;
+}
+
+export interface DriverLocation {
+    lat: number;
+    lng: number;
+    updatedAt: string;
+}
+
+export interface OrderTracking {
+    orderId: string;
+    status: OrderStatus;
+    paymentStatus: Order['paymentStatus'];
+    deliverySlot: DeliverySlot | null;
+    driverLocation: DriverLocation | null;
+    destination: { lat: number; lng: number } | null;
+    isLive: boolean;
 }
 
 // ─── Notification ─────────────────────────────────────────────────────

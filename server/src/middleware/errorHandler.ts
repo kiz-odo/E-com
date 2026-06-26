@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import logger from '../config/logger';
+import { captureError } from '../config/monitoring';
 
 /**
  * Custom application error class
@@ -39,6 +40,15 @@ export const errorHandler = (
         userId: req.user?.uid,
         stack: process.env.NODE_ENV !== 'production' ? err.stack : undefined,
     });
+
+    // Report non-operational (unexpected) 5xx errors to Sentry when configured.
+    if (!isOperational && statusCode >= 500) {
+        captureError(err, {
+            method: req.method,
+            path: req.path,
+            userId: req.user?.uid,
+        });
+    }
 
     res.status(statusCode).json({
         success: false,

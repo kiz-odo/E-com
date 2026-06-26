@@ -1,4 +1,4 @@
-import { generateId, now, buildSearchTerms, calculateLoyaltyPoints, paginate } from '../../utils/helpers';
+import { generateId, now, buildSearchTerms, tokenizeSearchQuery, calculateLoyaltyPoints, paginate, MAX_PREFIX_LENGTH } from '../../utils/helpers';
 
 describe('helpers', () => {
     describe('generateId', () => {
@@ -47,6 +47,59 @@ describe('helpers', () => {
         it('should handle empty description', () => {
             const terms = buildSearchTerms('Tomato', 'තක්කාලි');
             expect(terms.length).toBeGreaterThan(0);
+        });
+
+        it('should include word prefixes for search-as-you-type', () => {
+            const terms = buildSearchTerms('Carrot', 'කැරට්');
+            // Prefixes of "carrot" from length 2 up to the full word.
+            expect(terms).toContain('ca');
+            expect(terms).toContain('car');
+            expect(terms).toContain('carr');
+            expect(terms).toContain('carrot');
+        });
+
+        it('should not generate prefixes longer than MAX_PREFIX_LENGTH', () => {
+            const longWord = 'a'.repeat(40);
+            const terms = buildSearchTerms(longWord, 'සිංහල');
+            // The full word is kept, but generated prefixes are capped.
+            const generatedPrefixes = terms.filter(t => /^a+$/.test(t) && t.length < 40);
+            const maxPrefix = Math.max(...generatedPrefixes.map(t => t.length));
+            expect(maxPrefix).toBe(MAX_PREFIX_LENGTH);
+        });
+
+        it('should not contain empty strings', () => {
+            const terms = buildSearchTerms('  Spaced  Name  ', 'නම');
+            expect(terms).not.toContain('');
+        });
+    });
+
+    describe('tokenizeSearchQuery', () => {
+        it('should lower-case and split a multi-word query', () => {
+            expect(tokenizeSearchQuery('Fresh Carrot')).toEqual(['fresh', 'carrot']);
+        });
+
+        it('should match a stored prefix (search-as-you-type)', () => {
+            const stored = buildSearchTerms('Carrot', 'කැරට්');
+            const [token] = tokenizeSearchQuery('carr');
+            expect(stored).toContain(token);
+        });
+
+        it('should cap tokens at MAX_PREFIX_LENGTH so they align with stored prefixes', () => {
+            const token = tokenizeSearchQuery('a'.repeat(40))[0];
+            expect(token).toHaveLength(MAX_PREFIX_LENGTH);
+        });
+
+        it('should de-duplicate tokens', () => {
+            expect(tokenizeSearchQuery('carrot carrot')).toEqual(['carrot']);
+        });
+
+        it('should cap the number of tokens (Firestore disjunction limit)', () => {
+            const many = Array.from({ length: 50 }, (_, i) => `word${i}`).join(' ');
+            expect(tokenizeSearchQuery(many).length).toBeLessThanOrEqual(30);
+        });
+
+        it('should return an empty array for a blank query', () => {
+            expect(tokenizeSearchQuery('   ')).toEqual([]);
         });
     });
 

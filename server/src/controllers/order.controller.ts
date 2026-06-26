@@ -323,6 +323,48 @@ export const getOrderById = async (req: Request, res: Response): Promise<void> =
 };
 
 /**
+ * @description Get lightweight live tracking info for an order.
+ * Returns delivery status, the driver's last known location, and the
+ * destination coordinates so the client can render a live map.
+ */
+export const getOrderTracking = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const userId = req.user?.uid;
+        const userRole = req.user?.role;
+        const { id } = req.params;
+
+        const doc = await db.collection(COLLECTIONS.ORDERS).doc(id).get();
+        if (!doc.exists) {
+            sendError(res, 'Order not found', 404);
+            return;
+        }
+
+        const orderData = doc.data()!;
+
+        // Only the owning user, admin, or assigned driver can track an order
+        if (userRole !== 'admin' && orderData.userId !== userId && orderData.driverId !== userId) {
+            sendError(res, 'Access denied', 403);
+            return;
+        }
+
+        const address = orderData.deliveryAddress || {};
+        sendSuccess(res, {
+            orderId: id,
+            status: orderData.status,
+            paymentStatus: orderData.paymentStatus,
+            deliverySlot: orderData.deliverySlot || null,
+            driverLocation: orderData.driverLocation || null,
+            destination: (typeof address.lat === 'number' && typeof address.lng === 'number')
+                ? { lat: address.lat, lng: address.lng }
+                : null,
+            isLive: orderData.status === 'out_for_delivery',
+        }, 'Tracking info retrieved');
+    } catch (error: unknown) {
+        sendError(res, 'Failed to get tracking info', 500);
+    }
+};
+
+/**
  * @description Get order history for current user
  */
 export const getOrderHistory = async (req: Request, res: Response): Promise<void> => {

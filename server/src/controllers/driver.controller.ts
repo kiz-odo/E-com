@@ -94,6 +94,56 @@ export const updateDeliveryStatus = async (req: Request, res: Response): Promise
 };
 
 /**
+ * @description Update the driver's live GPS location for active deliveries.
+ * Writes the location onto every order currently out_for_delivery and assigned
+ * to this driver, so customers can track their delivery in real time.
+ */
+export const updateLocation = async (req: Request, res: Response): Promise<void> => {
+    try {
+        const driverId = req.user?.uid;
+        if (!driverId) {
+            sendError(res, 'Authentication required', 401);
+            return;
+        }
+
+        const lat = Number(req.body?.lat);
+        const lng = Number(req.body?.lng);
+
+        if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+            sendError(res, 'lat must be a number between -90 and 90', 400);
+            return;
+        }
+        if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+            sendError(res, 'lng must be a number between -180 and 180', 400);
+            return;
+        }
+
+        const location = { lat, lng, updatedAt: now() };
+
+        // Push location only to this driver's in-flight deliveries.
+        const snapshot = await db.collection(COLLECTIONS.ORDERS)
+            .where('driverId', '==', driverId)
+            .where('status', '==', 'out_for_delivery')
+            .get();
+
+        if (snapshot.empty) {
+            sendSuccess(res, { updatedOrders: 0, location }, 'No active deliveries to update');
+            return;
+        }
+
+        const batch = db.batch();
+        snapshot.docs.forEach((doc) => {
+            batch.update(doc.ref, { driverLocation: location, updatedAt: now() });
+        });
+        await batch.commit();
+
+        sendSuccess(res, { updatedOrders: snapshot.size, location }, 'Location updated');
+    } catch (error: unknown) {
+        sendError(res, 'Failed to update location', 500);
+    }
+};
+
+/**
  * @description Get today's delivery route
  */
 export const getTodayRoute = async (req: Request, res: Response): Promise<void> => {

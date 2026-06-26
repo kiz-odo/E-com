@@ -7,6 +7,7 @@ import { Product, WeightOption } from '@/app/types';
 import { useCart } from '@/app/context/CartContext';
 import { useLanguage } from '@/app/context/LanguageContext';
 import { StructuredData } from '@/components/structured-data';
+import { ProductReviews } from '@/components/product-reviews';
 import { Button } from '@/components/ui/button';
 import { formatPrice } from '@/app/lib/utils';
 import Image from 'next/image';
@@ -149,6 +150,8 @@ export default function ProductDetailPage() {
           </div>
         </div>
       </div>
+
+      <ProductReviews productId={product.id} />
     </div>
   );
 }

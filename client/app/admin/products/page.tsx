@@ -50,9 +50,14 @@ export default function AdminProductsPage() {
     <div className="space-y-6">
       <div className="flex justify-between items-center">
         <h1 className="text-3xl font-bold">Products</h1>
-        <Link href="/admin/products/new">
-          <Button>Add Product</Button>
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link href="/admin/products/import">
+            <Button variant="outline">Bulk Import</Button>
+          </Link>
+          <Link href="/admin/products/new">
+            <Button>Add Product</Button>
+          </Link>
+        </div>
       </div>
 
       {error && (

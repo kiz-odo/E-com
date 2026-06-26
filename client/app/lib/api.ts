@@ -192,7 +192,9 @@ export const api = {
       const query = params ? new URLSearchParams(params).toString() : '';
       return fetchWithAuth(`/products${query ? `?${query}` : ''}`);
     },
-    getById: (id: string) => fetchWithAuth(`/products/${id}`)
+    getById: (id: string) => fetchWithAuth(`/products/${id}`),
+    bulkImport: (payload: { csv?: string; products?: unknown[] }) =>
+      fetchWithAuth('/products/bulk-import', { method: 'POST', body: JSON.stringify(payload) }),
   },
   categories: {
     getAll: () => fetchWithAuth('/categories')
@@ -219,7 +221,17 @@ export const api = {
     getAllAdmin: () => fetchWithAuth('/orders/all'),
     // Backward-compatible alias for existing callers.
     getAll: () => fetchWithAuth('/orders/history'),
-    getById: (id: string) => fetchWithAuth(`/orders/${id}`)
+    getById: (id: string) => fetchWithAuth(`/orders/${id}`),
+    getTracking: (id: string) => fetchWithAuth(`/orders/${id}/tracking`)
+  },
+  driver: {
+    getDeliveries: (status?: string) =>
+      fetchWithAuth(`/driver/deliveries${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+    updateDeliveryStatus: (id: string, status: string) =>
+      fetchWithAuth(`/driver/deliveries/${id}/status`, { method: 'PUT', body: JSON.stringify({ status }) }),
+    updateLocation: (lat: number, lng: number) =>
+      fetchWithAuth('/driver/location', { method: 'PUT', body: JSON.stringify({ lat, lng }) }),
+    getTodayRoute: () => fetchWithAuth('/driver/today-route'),
   },
   auth: {
     register: (data: any /* eslint-disable-line @typescript-eslint/no-explicit-any */) => fetchWithAuth('/auth/register', { method: 'POST', body: JSON.stringify(data) }),

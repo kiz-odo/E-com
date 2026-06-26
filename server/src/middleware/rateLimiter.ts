@@ -104,3 +104,22 @@ export const passwordResetLimiter = rateLimit({
     keyGenerator: (req) => req.ip || 'unknown',
     handler: rateLimitHandler,
 });
+
+/**
+ * Limiter for unauthenticated client telemetry ingestion (e.g. client-error).
+ * IP-based and tight: caps how many error reports a single origin can push so a
+ * misbehaving (or malicious) client cannot flood the logs or exhaust the Sentry
+ * quota. A genuine app reports far fewer than this in a 5-minute window.
+ */
+export const telemetryLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000, // 5 minutes
+    max: 30,
+    message: {
+        success: false,
+        message: 'Too many telemetry reports. Please try again later.',
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => req.ip || 'unknown',
+    handler: rateLimitHandler,
+});

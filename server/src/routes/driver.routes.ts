@@ -58,6 +58,34 @@ router.put('/deliveries/:id/status', authenticate, requireDriver, validateBody([
 
 /**
  * @swagger
+ * /driver/location:
+ *   put:
+ *     tags: [Driver]
+ *     summary: Push the driver's live GPS location to active deliveries
+ *     security:
+ *       - BearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [lat, lng]
+ *             properties:
+ *               lat:
+ *                 type: number
+ *                 example: 6.9271
+ *               lng:
+ *                 type: number
+ *                 example: 79.8612
+ *     responses:
+ *       200:
+ *         description: Location pushed to in-flight deliveries
+ */
+router.put('/location', authenticate, requireDriver, validateBody(['lat', 'lng']), driverController.updateLocation);
+
+/**
+ * @swagger
  * /driver/today-route:
  *   get:
  *     tags: [Driver]

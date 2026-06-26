@@ -8,6 +8,7 @@
         "build": "tsc",
         "start": "node dist/app.js",
         "seed": "tsx src/seed/seed.ts",
+        "reindex": "tsx src/scripts/reindex-products.ts",
         "lint": "eslint src/ --ext .ts",
         "lint:fix": "eslint src/ --ext .ts --fix",
         "format": "prettier --write \"src/**/*.ts\"",
@@ -18,6 +19,7 @@
         "backup": "tsx src/services/backup.service.ts"
     },
     "dependencies": {
+        "@sentry/node": "^8.55.2",
         "compression": "^1.8.1",
         "cookie-parser": "^1.4.7",
         "cors": "^2.8.5",

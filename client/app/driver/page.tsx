@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { MapPin, Phone, Navigation } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { MapPin, Phone, Navigation, Radio } from 'lucide-react';
 import { Order, OrderStatus } from '@/app/types';
 import { formatPrice } from '@/app/lib/utils';
 import api from '@/app/lib/api';
@@ -10,6 +10,9 @@ export default function DriverDashboard() {
     const [orders, setOrders] = useState<Order[]>([]);
     const [slotFilter, setSlotFilter] = useState<'all' | 'morning' | 'afternoon' | 'evening'>('all');
     const [loading, setLoading] = useState(true);
+    const [sharing, setSharing] = useState(false);
+    const [locationError, setLocationError] = useState<string | null>(null);
+    const watchIdRef = useRef<number | null>(null);
 
     useEffect(() => {
         api.get<Order[]>('/driver/deliveries').then(res => {
@@ -17,6 +20,40 @@ export default function DriverDashboard() {
             setLoading(false);
         });
     }, []);
+
+    const hasActiveDelivery = orders.some(o => o.status === 'out_for_delivery');
+
+    const stopSharing = () => {
+        if (watchIdRef.current !== null && typeof navigator !== 'undefined') {
+            navigator.geolocation.clearWatch(watchIdRef.current);
+            watchIdRef.current = null;
+        }
+        setSharing(false);
+    };
+
+    const startSharing = () => {
+        setLocationError(null);
+        if (typeof navigator === 'undefined' || !navigator.geolocation) {
+            setLocationError('Geolocation is not supported on this device');
+            return;
+        }
+        // Guard against starting a second watcher before the first GPS fix arrives.
+        if (watchIdRef.current !== null) return;
+        setSharing(true);
+        watchIdRef.current = navigator.geolocation.watchPosition(
+            (pos) => {
+                api.driver.updateLocation(pos.coords.latitude, pos.coords.longitude);
+            },
+            (err) => {
+                setLocationError(err.message || 'Failed to get your location');
+                stopSharing();
+            },
+            { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }
+        );
+    };
+
+    // Clean up the geolocation watcher on unmount.
+    useEffect(() => () => stopSharing(), []);
 
     const filteredOrders = orders.filter(o => {
         if (slotFilter === 'all') return true;
@@ -44,6 +81,32 @@ export default function DriverDashboard() {
                 <p style={{ color: 'var(--color-text-secondary)', marginTop: 'var(--space-2)' }}>
                     {filteredOrders.length} deliveries assigned to you
                 </p>
+            </div>
+
+            {/* Live location sharing — lets customers track active deliveries */}
+            <div style={{ marginBottom: 'var(--space-6)' }}>
+                <button
+                    className={`btn ${sharing ? 'btn-primary' : 'btn-secondary'}`}
+                    onClick={sharing ? stopSharing : startSharing}
+                >
+                    <Radio size={16} className={sharing ? 'animate-pulse' : ''} />
+                    {sharing ? 'Stop Sharing Location' : 'Share Live Location'}
+                </button>
+                {sharing && (
+                    <span style={{ marginLeft: 'var(--space-3)', fontSize: 'var(--font-size-sm)', color: 'var(--color-primary)' }}>
+                        📍 Broadcasting to {orders.filter(o => o.status === 'out_for_delivery').length} active delivery(s)
+                    </span>
+                )}
+                {!sharing && hasActiveDelivery && (
+                    <span style={{ marginLeft: 'var(--space-3)', fontSize: 'var(--font-size-sm)', color: 'var(--color-text-muted)' }}>
+                        You have active deliveries — share your location so customers can track you.
+                    </span>
+                )}
+                {locationError && (
+                    <p style={{ marginTop: 'var(--space-2)', fontSize: 'var(--font-size-sm)', color: 'var(--color-danger, #dc2626)' }}>
+                        {locationError}
+                    </p>
+                )}
             </div>
 
             {/* Slot Filter */}

@@ -46,7 +46,14 @@ export interface Order extends TimestampFields {
     paymentMethod: 'cod' | 'bank_transfer' | 'online';
     paymentStatus: 'pending' | 'completed' | 'failed' | 'refunded';
     driverId?: string;
+    driverLocation?: DriverLocation;
     notes?: string;
+}
+
+export interface DriverLocation {
+    lat: number;
+    lng: number;
+    updatedAt: string;   // ISO timestamp of last ping
 }
 
 export interface CreateOrderDTO {

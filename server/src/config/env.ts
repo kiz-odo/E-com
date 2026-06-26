@@ -16,6 +16,8 @@ const envSchema = z.object({
   DELIVERY_FEE: z.coerce.number().min(0).default(250),
   LOW_STOCK_THRESHOLD: z.coerce.number().min(0).default(10),
   METRICS_SECRET: z.string().optional(),
+  SENTRY_DSN: z.string().optional(),
+  SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0.1),
   FIREBASE_PROJECT_ID: z.string().optional(),
   FIREBASE_CLIENT_EMAIL: z.string().optional(),
   FIREBASE_PRIVATE_KEY: z.string().optional(),

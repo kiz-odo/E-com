@@ -6,6 +6,7 @@ import { sendSuccess, sendError } from '../utils/response';
 import { generateId, now, buildSearchTerms, paginate } from '../utils/helpers';
 import { Product, CreateProductDTO } from '../types/product.types';
 import { uploadFile } from '../services/storage.service';
+import { parseCsv } from '../utils/csv';
 
 // Fields allowed in product updates (whitelist approach)
 const ALLOWED_PRODUCT_FIELDS = [
@@ -341,5 +342,137 @@ export const updateStock = async (req: Request, res: Response): Promise<void> =>
         sendSuccess(res, { id: updated.id, ...updated.data() }, 'Stock updated');
     } catch (error: unknown) {
         sendError(res, 'Failed to update stock', 500);
+    }
+};
+
+// Maximum rows accepted per bulk import (Firestore batch limit is 500 writes).
+const MAX_BULK_ROWS = 500;
+
+/**
+ * Coerce a single CSV/JSON row into a validated product payload.
+ * Returns either a product object or an error string describing the problem.
+ */
+function rowToProduct(row: Record<string, unknown>): { product?: CreateProductDTO; error?: string } {
+    const name_en = String(row.name_en ?? '').trim();
+    const name_si = String(row.name_si ?? '').trim();
+    const categoryId = String(row.categoryId ?? '').trim();
+
+    if (!name_en) return { error: 'name_en is required' };
+    if (!name_si) return { error: 'name_si is required' };
+    if (!categoryId) return { error: 'categoryId is required' };
+
+    const basePrice = Number(row.basePrice ?? 0);
+    if (!Number.isFinite(basePrice) || basePrice < 0) {
+        return { error: 'basePrice must be a non-negative number' };
+    }
+
+    const stock = Number(row.stock ?? 0);
+    if (!Number.isFinite(stock) || stock < 0) {
+        return { error: 'stock must be a non-negative number' };
+    }
+
+    const type = String(row.type ?? 'normal').trim() === 'organic' ? 'organic' : 'normal';
+
+    // Pipe-separated lists in CSV: "badge1|badge2"
+    const toList = (value: unknown): string[] =>
+        String(value ?? '')
+            .split('|')
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+    const badges = Array.isArray(row.badges) ? row.badges.map(String) : toList(row.badges);
+    const images = Array.isArray(row.images) ? row.images.map(String) : toList(row.images);
+
+    return {
+        product: {
+            name_en,
+            name_si,
+            description_en: String(row.description_en ?? '').trim(),
+            description_si: String(row.description_si ?? '').trim(),
+            categoryId,
+            type,
+            basePrice,
+            stock,
+            weightOptions: [],
+            badges,
+            images,
+        },
+    };
+}
+
+/**
+ * @description Bulk import products from CSV text or a JSON array (Admin).
+ * Body may contain either `csv` (raw CSV string) or `products` (array of rows).
+ * Validates every row, then writes all valid products in a single atomic batch.
+ * If any row is invalid the entire import is rejected (all-or-nothing).
+ */
+export const bulkImportProducts = async (req: Request, res: Response): Promise<void> => {
+    try {
+        let rows: Record<string, unknown>[];
+
+        if (typeof req.body?.csv === 'string' && req.body.csv.trim()) {
+            rows = parseCsv(req.body.csv);
+        } else if (Array.isArray(req.body?.products)) {
+            rows = req.body.products;
+        } else {
+            sendError(res, 'Provide a non-empty `csv` string or `products` array', 400);
+            return;
+        }
+
+        if (rows.length === 0) {
+            sendError(res, 'No product rows found to import', 400);
+            return;
+        }
+
+        if (rows.length > MAX_BULK_ROWS) {
+            sendError(res, `Too many rows: ${rows.length}. Maximum ${MAX_BULK_ROWS} per import`, 400);
+            return;
+        }
+
+        const errors: { row: number; error: string }[] = [];
+        const products: Product[] = [];
+        const timestamp = now();
+
+        rows.forEach((row, index) => {
+            const { product, error } = rowToProduct(row);
+            if (error || !product) {
+                errors.push({ row: index + 1, error: error || 'Invalid row' });
+                return;
+            }
+            const id = generateId();
+            products.push({
+                id,
+                ...product,
+                badges: product.badges || [],
+                images: product.images || [],
+                isActive: true,
+                searchTerms: buildSearchTerms(product.name_en, product.name_si, product.description_en),
+                createdAt: timestamp,
+                updatedAt: timestamp,
+            });
+        });
+
+        // All-or-nothing: reject the whole import if any row failed validation.
+        if (errors.length > 0) {
+            const detail = errors
+                .slice(0, 10)
+                .map((e) => `row ${e.row}: ${e.error}`)
+                .join('; ');
+            sendError(res, `Import rejected: ${errors.length} invalid row(s)`, 400, detail);
+            return;
+        }
+
+        const batch = db.batch();
+        products.forEach((product) => {
+            batch.set(db.collection(COLLECTIONS.PRODUCTS).doc(product.id), product);
+        });
+        await batch.commit();
+
+        sendSuccess(res, {
+            imported: products.length,
+            productIds: products.map((p) => p.id),
+        }, `${products.length} products imported`, 201);
+    } catch (error: unknown) {
+        sendError(res, 'Failed to import products', 500);
     }
 };

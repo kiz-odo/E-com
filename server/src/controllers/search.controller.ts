@@ -3,12 +3,14 @@ import { db } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import { sendSuccess, sendError } from '../utils/response';
 import { getFromCache, setInCache } from '../config/redis';
+import { tokenizeSearchQuery } from '../utils/helpers';
 import logger from '../config/logger';
 
 /**
- * @description Search products by name, description, or keyword.
- * Supports filtering by category, price range, and sorting.
- * Results are cached for 60 seconds.
+ * @description Search products by name (prefix / search-as-you-type) and keyword.
+ * Text matching is served by the `searchTerms` prefix index via Firestore
+ * `array-contains-any`, so we no longer scan the whole catalogue per query.
+ * Supports filtering by category, price range, and sorting. Cached for 60s.
  */
 export const searchProducts = async (req: Request, res: Response): Promise<void> => {
     try {
@@ -44,7 +46,16 @@ export const searchProducts = async (req: Request, res: Response): Promise<void>
             }
         }
 
-        // Fetch all active products (Firestore doesn't support full-text search natively)
+        // Tokenise the query and match against the product search index.
+        // `searchTerms` stores word prefixes (built by buildSearchTerms), so the
+        // database does the text filtering via array-contains-any instead of us
+        // reading the entire catalogue into memory on every search.
+        const tokens = tokenizeSearchQuery(query);
+        if (tokens.length === 0) {
+            sendError(res, 'Search query must be at least 2 characters', 400);
+            return;
+        }
+
         let firestoreQuery: FirebaseFirestore.Query = db.collection(COLLECTIONS.PRODUCTS)
             .where('isActive', '==', true);
 
@@ -52,24 +63,11 @@ export const searchProducts = async (req: Request, res: Response): Promise<void>
             firestoreQuery = firestoreQuery.where('categoryId', '==', category);
         }
 
+        // Indexed text match (requires composite index — see firestore.indexes.json).
+        firestoreQuery = firestoreQuery.where('searchTerms', 'array-contains-any', tokens);
+
         const snapshot = await firestoreQuery.get();
-
-        // Client-side filtering (Firestore limitation for text search)
-        let results = snapshot.docs
-            .map(doc => doc.data())
-            .filter(product => {
-                const nameEn = (product.name_en || '').toLowerCase();
-                const nameSi = (product.name_si || '').toLowerCase();
-                const descEn = (product.description_en || '').toLowerCase();
-                const descSi = (product.description_si || '').toLowerCase();
-                const tags = (product.tags || []).map((t: string) => t.toLowerCase());
-
-                return nameEn.includes(query) ||
-                       nameSi.includes(query) ||
-                       descEn.includes(query) ||
-                       descSi.includes(query) ||
-                       tags.some((t: string) => t.includes(query));
-            });
+        let results = snapshot.docs.map(doc => doc.data());
 
         // Price filtering
         if (minPrice) {
@@ -95,6 +93,9 @@ export const searchProducts = async (req: Request, res: Response): Promise<void>
                 break;
             case 'newest':
                 results.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+                break;
+            case 'name_desc':
+                results.sort((a, b) => (b.name_en || '').localeCompare(a.name_en || ''));
                 break;
             case 'name_asc':
             default:

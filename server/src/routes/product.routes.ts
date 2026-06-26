@@ -230,6 +230,40 @@ router.post('/', authenticate, requireAdmin, validateSchema(createProductSchema)
 
 /**
  * @swagger
+ * /products/bulk-import:
+ *   post:
+ *     tags: [Products]
+ *     summary: Bulk import products from CSV text or a JSON array (Admin)
+ *     description: >
+ *       Provide either a raw `csv` string (with a header row) or a `products`
+ *       array. Validation is all-or-nothing — if any row is invalid the entire
+ *       import is rejected. CSV list columns (badges, images) are pipe-separated.
+ *     security:
+ *       - BearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               csv:
+ *                 type: string
+ *                 example: "name_en,name_si,categoryId,basePrice,stock\nCarrot,කැරට්,veg1,350,100"
+ *               products:
+ *                 type: array
+ *                 items:
+ *                   type: object
+ *     responses:
+ *       201:
+ *         description: Products imported
+ *       400:
+ *         description: Validation failed (no products imported)
+ */
+router.post('/bulk-import', authenticate, requireAdmin, productController.bulkImportProducts);
+
+/**
+ * @swagger
  * /products/{id}:
  *   put:
  *     tags: [Products]

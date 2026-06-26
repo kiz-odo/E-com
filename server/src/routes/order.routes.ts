@@ -144,6 +144,26 @@ router.get('/all', authenticate, requireAdmin, orderController.getAllOrders);
  *       200:
  *         description: Order details
  */
+/**
+ * @swagger
+ * /orders/{id}/tracking:
+ *   get:
+ *     tags: [Orders]
+ *     summary: Get live delivery tracking for an order
+ *     security:
+ *       - BearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Tracking info (status, driver location, destination)
+ */
+router.get('/:id/tracking', authenticate, orderController.getOrderTracking);
+
 router.get('/:id', authenticate, orderController.getOrderById);
 
 /**
